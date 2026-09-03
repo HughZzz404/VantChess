@@ -1,0 +1,3 @@
+import { messageFor, request } from './shared.js';
+const form = document.querySelector('#register-form'); const message = document.querySelector('#message');
+form.addEventListener('submit', async (event) => { event.preventDefault(); const data = new FormData(form); try { await request('/api/auth/register', { method: 'POST', body: JSON.stringify({ invitationCode: data.get('invitationCode'), username: data.get('username'), password: data.get('password'), acceptTerms: data.get('acceptTerms') === 'on', acceptFairPlay: data.get('acceptFairPlay') === 'on' }) }); location.assign('/profile'); } catch (error) { message.textContent = messageFor(error, '注册'); } });

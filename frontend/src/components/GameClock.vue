@@ -1,0 +1,2 @@
+<template><section class="clock-widget" :class="{ active }" :aria-label="label"><strong>{{ formatted }}</strong><span>{{ label }}</span></section></template>
+<script setup lang="ts">import { computed } from 'vue'; const props = defineProps<{ milliseconds: number; label: string; active: boolean }>(); const formatted = computed(() => { const seconds = Math.max(0, Math.ceil(props.milliseconds / 1000)); return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`; });</script>

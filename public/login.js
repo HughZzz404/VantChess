@@ -1,0 +1,3 @@
+import { messageFor, request } from './shared.js';
+const form = document.querySelector('#login-form'); const message = document.querySelector('#message');
+form.addEventListener('submit', async (event) => { event.preventDefault(); const data = new FormData(form); try { await request('/api/auth/login', { method: 'POST', body: JSON.stringify({ username: data.get('username'), password: data.get('password') }) }); location.assign('/profile'); } catch (error) { message.textContent = messageFor(error, '登录'); } });

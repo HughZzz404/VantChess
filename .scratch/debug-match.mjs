@@ -1,0 +1,10 @@
+import { MatchmakingService } from '../src/server/matchmaking.js';
+let now = Date.parse('2026-08-29T00:00:00Z');
+const mk = (id, rating) => ({ id, username: id, usernameKey: id, rating, record: { wins: 0, losses: 0, draws: 0, games: 0 }, avatarId: 'knight-gold', profileVisibility: 'public' });
+const users = { e: mk('e', 1200), w: mk('w', 1350) };
+const database = { state: { users }, getState() { return this.state; }, appendEvent: async () => {} };
+const connected = new Set(['e', 'w']);
+const realtime = { isUserConnected: (id) => connected.has(id), sendToUser: () => {} };
+const games = { matchmakingRestriction: () => null, activeFormalGameForUser: () => null, hasActiveFormalGame: () => false, onOpeningCancelled: () => () => {}, createFromMatch: async (room) => ({ ...room, gameId: room.id }), publish: () => {} };
+const service = new MatchmakingService({ database, realtime, games, now: () => now });
+console.log(await service.join(users.e, '3+2')); console.log(await service.join(users.w, '3+2')); console.log([...service.queues.values()]); now += 10_000; console.log('tick', await service.tick()); console.log(service.status(users.e), service.status(users.w));
