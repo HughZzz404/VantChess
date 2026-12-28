@@ -1,6 +1,0 @@
-<template><main class="page"><p class="eyebrow">PLAYER ACCESS</p><h1>登录 XCHESS</h1><form class="form" @submit.prevent="submit"><label>用户名<input v-model="form.username" autocomplete="username" required /></label><label>密码<input v-model="form.password" type="password" autocomplete="current-password" required /></label><button class="primary" :disabled="busy" type="submit">{{ busy ? '登录中…' : '登录平台' }}</button><p v-if="error" class="error">{{ error }}</p></form><p class="muted">还没有账号？<RouterLink to="/register">使用邀请代码注册</RouterLink></p></main></template>
-<script setup lang="ts">
-import { reactive, ref } from 'vue'; import { useRouter } from 'vue-router'; import { useAuthStore } from '../stores/auth';
-const router = useRouter(); const auth = useAuthStore(); const busy = ref(false); const error = ref(''); const form = reactive({ username: '', password: '' });
-async function submit() { busy.value = true; error.value = ''; try { await auth.login(form); await router.push('/profile'); } catch (cause) { error.value = cause instanceof Error ? cause.message : '登录失败'; } finally { busy.value = false; } }
-</script>
