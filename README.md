@@ -1,81 +1,133 @@
-# 基于 Web 的在线国际象棋平台与智能棋局分析系统的设计与实现
+# ♟️ VantChess
 
+**在线国际象棋对弈与智能复盘平台**
+
+基于 Web 的在线国际象棋平台与智能棋局分析系统的设计与实现
 Design and Implementation of a Web-Based Online Chess Platform and Intelligent Game Analysis System
 
-**VantChess** 是面向初中级国际象棋爱好者的在线对弈与智能复盘平台，兼顾初学者。本项目为网络工程本科毕业设计，已完成第 1 周基础环境。下文的对弈和分析功能为后续交付目标。
+> 🚧 开发中 · 第 1 周基础环境已验收。当前可运行服务状态页与基础 API；账号、在线对弈和智能分析等业务功能尚待实现。
 
-## 本地启动
+[快速启动](#快速启动) · [功能规划](#功能规划) · [技术架构](#技术架构) · [开发进度](#开发进度) · [项目文档](#项目文档)
 
-在仓库根目录使用 Python 3 和已启动的 Docker Compose 运行下列命令。初始化脚本只创建缺失的 `.env`。首次构建会下载镜像和项目依赖。
+## 项目简介
 
-```powershell
-python scripts/init_env.py
-docker compose up --build -d --wait
+VantChess 面向初中级国际象棋爱好者，也兼顾初学者。项目以网络工程本科毕业设计为背景，将实时在线对弈、棋谱管理、引擎分析和个性化训练整合在一个 Web 平台中。
+
+目标是让玩家不仅能完成一场对局，还能在赛后沿评估曲线回到关键局面，理解失误发生的原因，并获得可追溯到原局的训练建议。
+
+## 功能规划
+
+| 模块 | 首版交付目标 |
+| --- | --- |
+| 用户与权限 | 注册登录、个人资料、主题偏好、游客限次体验、轻量管理后台 |
+| 在线对弈 | 房间邀请、实时落子、五档棋钟、断线重连、协商悔棋与终局裁决 |
+| 棋谱管理 | 多盘 PGN 导入、FEN、合法性校验、去重、主线回放与标准 PGN 导出 |
+| 智能棋局分析 | 服务端异步 Stockfish 分析，快慢两档、进度查询与最多三条候选变化 |
+| 交互式复盘 | 棋盘、着法列表、评估曲线联动；胜、和、负概率、棋局准确度及六级着法质量 |
+| 个性化训练 | 六维玩家画像、七项核心图表、可追溯训练建议与错题本 |
+
+以上为计划功能，并非当前版本已实现的功能。自动匹配、等级分排行榜和错题重新作答等列为扩展，不纳入首版验收。
+
+## 界面设计
+
+复盘界面以桌面浏览器为主，兼容平板和手机，默认深色，可切换浅色。以下为设计预览，不代表已实现的业务页面；图表使用示意数据。
+
+![VantChess 棋盘及配色设计示意](docs/palette-example.png)
+
+[交互配色与棋盘预览（下载后在浏览器打开 HTML）](docs/palette-preview.html) · [UI 设计规范](docs/ui-design.md)
+
+## 技术架构
+
+```mermaid
+flowchart TD
+    B[浏览器 / Vue 3] --> N[Nginx 同域网关]
+    N --> A[FastAPI]
+    A --> P[(PostgreSQL 15)]
+    A --> R[(Redis 7.4)]
+    A -. 规划：实时对弈 .-> W[WebSocket]
+    R -. 规划：分析任务 .-> C[Celery]
+    C -.-> S[Stockfish]
 ```
 
-打开 [VantChess 服务状态](http://127.0.0.1:8080/) 或[接口文档](http://127.0.0.1:8080/api/v1/docs)。代码分别位于 [frontend](./frontend/) 和 [backend](./backend/)。热更新、迁移与测试见[本地开发指南](./docs/development.md)和[第 1 周验收记录](./docs/week-1.md)。
-
-## 界面预览
-
-**[打开配色与棋盘预览](./docs/palette-preview.html)** · [界面规范](./docs/ui-design.md) · [14 周开发计划](./docs/development-plan.md)
-
-复盘界面以电脑网页为主，兼容平板和手机浏览器，默认深色，可切换浅色。独立预览支持切换棋盘绿、翻转棋盘和示例回放，评估曲线采用示意数据。
-
-## 答辩演示
-
-两名棋手通过房间邀请完成一盘实时对弈。赛后，棋手能沿评估曲线回到关键局面，对照实战着法与引擎推荐着法，查看错误总结和训练建议。已有棋谱也可以通过 PGN 导入后复盘。
-
-## 首版范围
-
-| 模块 | 交付目标 |
+| 层级 | 技术选型 |
 | --- | --- |
-| 用户与权限 | 游客限次体验分析，注册用户保存棋局、对弈和查看个人统计，管理员管理用户、查看系统与分析任务状态 |
-| 在线对弈 | 房间号或链接邀请、双方准备、五档棋钟、断线重连与裁决、协商悔棋 |
-| 棋谱管理 | 批量导入、合法性校验、重复检测、主线复盘、标准 PGN 导出 |
-| 赛后分析 | 服务端异步运行 Stockfish，赛后自动快速分析，按需深度分析，关键局面展示最多三条候选变化 |
-| 复盘页面 | 联动棋盘、着法与评估曲线，展示引擎胜和负概率变化、双方棋局准确度及六级着法质量分布 |
-| 个人数据中心 | 展示六维玩家画像和七项核心图表，支持按执棋颜色、时限、来源和日期筛选，学习棋谱不计入个人战绩或画像 |
-| 个性化复盘 | 根据实际对局生成有数据依据的训练建议，支持跳转至对应局面 |
-| 错题本 | 自动收录本人严重失误，支持手动收藏关键局面、按错误类型筛选、查看原局和推荐着法 |
+| 前端 | Vue 3、TypeScript、Vite、Element Plus、Pinia、Axios |
+| 后端 | Python 3.11、FastAPI、SQLAlchemy、Alembic |
+| 数据与缓存 | PostgreSQL 15、Redis 7.4 |
+| 容器与网关 | Docker Compose、Nginx |
+| 规划中的对弈与分析 | Chessground、WebSocket、Celery、Stockfish、ECharts |
+| 测试 | Pytest、Vitest、Playwright、Ruff |
 
-复盘页面中的胜、和、负概率来自 [Stockfish 的自我对弈模型](https://github.com/official-stockfish/WDL_model#background)。个人数据中心根据实际完赛结果计算历史胜率。例如，某棋手取得 4 胜、3 和、3 负，历史胜率为 40%。
+实线表示已具备的基础部署路径；虚线表示后续功能。详见[系统架构](docs/architecture.md)与[数据库设计](docs/database-design.md)。
 
-错题本的重新作答、自动判题和间隔重复训练留作扩展。日历热力图、自动匹配、等级分和排行榜也不计入首版验收。
+## 快速启动
 
-## 论文研究与验证
+需要 Git、Python 3，以及已启动并支持 Linux 容器的 Docker 和 Docker Compose。首次构建需要下载镜像与依赖。
 
-核心研究问题是如何根据引擎评估的变化判断一手棋的质量。历史表现分析和基于规则的训练建议是分类结果的两个应用方向。
+```bash
+git clone https://github.com/HughZzz404/XChess.git
+cd XChess
+python scripts/init_env.py
+docker compose up --build -d --wait
+docker compose ps --all
+```
 
-以预期得分损失结合局面特征作为主要研究方法，与固定厘兵损失阈值、单用预期得分损失两种方法比较。计划从 100–300 盘许可范围合适的公开棋谱中抽取 300–500 个局面独立标注，按整盘棋划分校准集和测试集。着法质量采用 S、A、B、C、D、E 六级，分级阈值和棋局准确度公式由实验确定。
-
-## 开发和部署
-
-按一人开发、3–4 个月规划。首版采用 Vue 3、TypeScript 和模块化 FastAPI 后端，WebSocket 同步对弈，Celery 独立执行 Stockfish 分析。PostgreSQL 保存可恢复的业务数据，Redis 提供缓存与任务队列。使用 Nginx 和 Docker Compose 在本地部署，保留迁移到云服务器的能力。
-
-自主开发的程序采用 [GPL-3.0](./LICENSE)。初步压测目标为 50 人在线、20 盘同时对弈，尚未实测。
-
-## 开发文档导航
-
-| 任务 | 读哪些文档 |
+| 本地入口 | 地址 |
 | --- | --- |
-| 确定目标、角色、需求和验收编号 | [产品需求 PRD](./docs/PRD.md) · [软件需求 SRS](./docs/SRS.md) |
-| 搭建项目与设计数据库 | [系统架构](./docs/architecture.md) · [字段、索引与 ER 图](./docs/database-design.md) |
-| 对接登录、房间、棋局与分析任务 | [HTTP API](./docs/api-design.md) · [WebSocket 协议](./docs/websocket-protocol.md) |
-| 实现和评估着法分类 | [算法设计与实验步骤](./docs/algorithm-design.md) |
-| 设计页面与安排开发 | [界面设计](./docs/ui-design.md) · [开发任务清单](./docs/development-plan.md) |
-| 执行回归、压测和答辩准备 | [测试计划](./docs/test-plan.md) · [论文大纲](./docs/thesis-outline.md) |
-| 后续 AI 辅助开发 | [仓库工作指引](./AGENTS.md) |
+| VantChess 服务状态 | [http://127.0.0.1:8080/](http://127.0.0.1:8080/) |
+| Swagger UI | [http://127.0.0.1:8080/api/v1/docs](http://127.0.0.1:8080/api/v1/docs) |
+| 就绪检查 | [http://127.0.0.1:8080/api/v1/health](http://127.0.0.1:8080/api/v1/health) |
+| OpenAPI JSON | [http://127.0.0.1:8080/api/v1/openapi.json](http://127.0.0.1:8080/api/v1/openapi.json) |
 
-## 业务规则与决策记录
+初始化脚本仅在缺少 `.env` 时生成本地配置和随机数据库密码。默认只在本机回环地址开放 Web 入口；请勿提交 `.env` 或个人棋谱。结束运行可执行 `docker compose stop`，保留数据库卷。
 
-- [领域术语](./CONTEXT.md)
-- [对弈、复盘与棋谱管理规则](./docs/game-rules.md)
-- [引擎分析、着法质量评估与实验方案](./docs/analysis-design.md)
-- [玩家画像、训练建议与错题本](./docs/player-review.md)
-- [数据模型与报告版本](./docs/data-model.md)
-- [功能与性能验收方案](./docs/acceptance.md)
-- [决策 0001 · 房间邀请式双人实时对弈](./docs/adr/0001-invited-realtime-games.md)
-- [决策 0002 · 棋谱保存者与参赛者分开认定](./docs/adr/0002-game-attribution.md)
-- [决策 0003 · 服务端异步分析与整盘结果复用](./docs/adr/0003-server-side-game-analysis.md)
-- [决策 0004 · PostgreSQL 保存可恢复的对弈状态](./docs/adr/0004-authoritative-game-state.md)
-- [决策 0005 · 保留 Chessground 与程序许可选择](./docs/adr/0005-gpl-distribution.md)
+热更新开发、端口配置、数据库迁移和故障排查详见[本地开发指南](docs/development.md)。
+
+## 仓库结构
+
+```text
+XChess/
+├── frontend/           Vue 前端、Nginx 配置与浏览器测试
+├── backend/            FastAPI、数据库模型、迁移与后端测试
+├── docs/               需求、设计、协议、实验与验收记录
+├── scripts/            本地环境初始化脚本
+├── compose.yaml        完整容器部署
+├── compose.dev.yaml    本地热更新开发覆盖配置
+├── .env.example        环境变量模板
+└── LICENSE             GPL-3.0 许可证
+```
+
+## 开发进度
+
+采用 [14 周开发计划](docs/development-plan.md)，按可重复验证的里程碑逐步交付。
+
+- [x] 第 1 周：前后端骨架、容器部署、数据库迁移、健康检查与测试框架
+- [ ] 第 2–4 周：用户与权限、棋盘规则、回放、PGN/FEN 棋谱管理
+- [ ] 第 5–6 周：实时对弈、棋钟、断线重连及终局
+- [ ] 第 7–10 周：Stockfish、异步分析、着法质量评价及可视化复盘
+- [ ] 第 11–12 周：个人数据中心、训练建议、错题本及管理功能
+- [ ] 第 13–14 周：集成回归、性能与算法实验、论文及答辩
+
+**第 1 周实测（2026-12-29）：** 后端 7/7、前端 3/3、浏览器端到端 2/2 通过；数据库升级、回退、再次升级和 Redis 故障恢复验证通过。六种屏幕尺寸检查通过。完整业务验收和性能压测尚未开展，详见[验收记录](docs/week-1.md)。
+
+## 论文研究
+
+研究重点是结合引擎预期得分损失与局面特征进行着法质量分类（S–E 六级），与固定厘兵损失阈值、仅预期得分损失两种基线比较。计划从 100–300 盘许可范围合适的公开棋谱中抽取 300–500 个局面，独立标注并按整盘棋划分校准集与测试集。
+
+复盘中的胜、和、负概率采用 [Stockfish WDL 模型](https://github.com/official-stockfish/WDL_model#background)，个人历史胜率按实际完赛结果计算，两者不混用。初步压测目标为 50 人在线、20 盘同时对弈，尚未实测。
+
+## 项目文档
+
+| 分类 | 文档 |
+| --- | --- |
+| 需求与计划 | [PRD](docs/PRD.md) · [SRS](docs/SRS.md) · [14 周计划](docs/development-plan.md) |
+| 开发与部署 | [本地开发指南](docs/development.md) · [系统架构](docs/architecture.md) · [数据库设计](docs/database-design.md) · [数据模型](docs/data-model.md) |
+| 接口与对弈 | [HTTP API](docs/api-design.md) · [WebSocket 协议](docs/websocket-protocol.md) · [棋规](docs/game-rules.md) |
+| 智能分析 | [分析设计](docs/analysis-design.md) · [算法实验](docs/algorithm-design.md) · [个人复盘](docs/player-review.md) |
+| 界面 | [UI 规范](docs/ui-design.md) · [设计预览](docs/palette-preview.html) |
+| 验收与论文 | [测试计划](docs/test-plan.md) · [验收方案](docs/acceptance.md) · [第 1 周验收](docs/week-1.md) · [论文大纲](docs/thesis-outline.md) |
+| 开发约定 | [领域术语](CONTEXT.md) · [架构决策 ADR](docs/adr/) · [仓库工作指引](AGENTS.md) |
+
+## 许可
+
+自主开发的程序采用 [GPL-3.0](LICENSE)。第三方组件及棋谱数据按各自许可使用，详见[许可决策](docs/adr/0005-gpl-distribution.md)。
