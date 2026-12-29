@@ -1,0 +1,74 @@
+# 系统架构与部署
+
+第六轮确认的首版设计。系统面向单人开发和小规模并发，本地使用 Docker Compose 部署。[第 1 周](./development.md)已运行 Web、API、迁移、PostgreSQL 与 Redis，工作进程和引擎在后续阶段接入。本文描述首版目标架构，实际性能按[验收方案](./acceptance.md)验证。
+
+联调时配合[字段与关系](./database-design.md)、[HTTP 接口](./api-design.md)、[实时协议](./websocket-protocol.md)和[测试计划](./test-plan.md)使用。
+
+## Q34、Q36 组件与职责
+
+采用前后端分离和模块化单体后端。FastAPI 处理对弈和业务请求，Celery 工作进程独立运行引擎分析。两者共用业务代码及数据模型。
+
+```mermaid
+flowchart LR
+    Browser["浏览器"] --> Gateway["Nginx"]
+    Gateway -->|静态资源| Web["Vue 3 前端"]
+    Gateway -->|HTTP 与 WebSocket| API["FastAPI 业务服务"]
+    API -->|业务数据与任务记录| DB[("PostgreSQL")]
+    API -->|在线状态、缓存与任务投递| Cache[("Redis")]
+    Cache -->|分析任务| Worker["Celery 工作进程"]
+    Worker <-->|UCI| Engine["Stockfish"]
+    Worker -->|任务进度与分析报告| DB
+```
+
+| 范围 | 技术与用途 |
+| --- | --- |
+| 浏览器应用 | Vue 3、TypeScript、Vite，Element Plus 提供界面组件，Pinia 管理状态，Vue Router 管理页面路由 |
+| 对弈与数据展示 | Chessground 提供棋盘交互，ECharts 展示复盘曲线和玩家统计 |
+| 通信 | Axios 调用 HTTP 接口，WebSocket 同步对弈状态，Nginx 提供同域入口 |
+| 业务服务 | Python、FastAPI、Pydantic，按用户、对弈、棋谱、分析、统计和训练划分模块 |
+| 棋局处理 | python-chess 校验着法、读写 PGN，并在分析进程中与 Stockfish 通信 |
+| 数据与后台任务 | PostgreSQL、SQLAlchemy、Alembic，Redis 承担缓存和队列职责，Celery 执行任务 |
+| 测试 | Pytest 验证规则和接口，Vitest 验证前端逻辑，Playwright 验证双人对弈和复盘流程 |
+
+### 本地部署与故障边界
+
+1. Compose 管理 PostgreSQL、Redis、FastAPI、Celery 工作进程和 Nginx。前端构建产物由 Nginx 提供，业务服务与工作进程共用后端依赖版本，Stockfish 放在负责分析的运行环境中。
+2. 数据库与队列就绪后执行一次 Alembic 升级，再启动 API 和工作进程。只向浏览器暴露统一入口，HTTP 使用 `/api/v1`，WebSocket 使用 `/ws/v1`。同一局域网内的电脑和手机使用相同服务地址。
+3. 首轮联调可用单个 API 进程管理连接。若增加进程，需要显式处理跨进程广播与重连同步，见 [FastAPI 连接管理说明](https://fastapi.tiangolo.com/advanced/websockets/#handling-disconnections-and-multiple-clients)。进程内连接列表不承担棋局存储。
+4. 工作进程失效时保留待分析任务，恢复后核对进度再调度。数据库暂时不可写时不确认新着法，恢复后按服务端状态同步。消息通知丢失可以通过重新读取任务与棋局恢复。
+
+## Q35 程序许可与交付
+
+按[许可决策](./adr/0005-gpl-distribution.md)，自主开发的程序采用 GPL-3.0。开发阶段可保持私有仓库。交付时按实际提供的组件核对源码、许可证、版本和构建说明。
+
+- [Chessground](https://github.com/lichess-org/chessground#license) 的维护者明确说明网站组合程序的许可及源码提供要求。向用户交付网页前端时提供对应源码和许可文件。
+- [python-chess](https://github.com/niklasf/python-chess#license) 使用 GPL-3.0 或后续版本。交付包含该依赖的后端时保留相关许可信息。
+- 分发 [Stockfish](https://github.com/official-stockfish/Stockfish#terms-of-use) 二进制或含引擎的镜像时，附上许可证和可构建该版本的完整对应源码或符合许可要求的获取途径。
+- 论文、个人棋谱、数据库备份和部署密钥与程序源码分开管理。
+
+## Q37 持久化与恢复
+
+| 数据 | PostgreSQL | Redis |
+| --- | --- | --- |
+| 账号、权限、偏好、房间、棋谱、分析报告、训练记录 | 持久保存 | 无需依赖缓存读取原始记录 |
+| 进行中的棋局与棋钟 | 保存当前局面、主线、版本、行棋方、双方余时和本次计时起点 | 缓存最新已提交状态 |
+| 在线状态、请求频率限制 | 不承担实时计数 | 维护短期状态 |
+| 分析任务 | 保存任务配置、状态、进度与结果关联 | 传递待执行任务 |
+
+Redis 重启后，服务端从已提交数据恢复对弈，根据计时起点重算行棋方余时。恢复期间不得把缓存缺失当作棋手主动离开。核对数据库中未完成的分析任务，重新调度丢失的任务，避免重复生成报告。
+
+## Q38 对弈消息的一致性
+
+1. 服务端验证会话、房间席位和棋手身份。客户端提交棋局、消息编号、预期版本和着法。
+2. 在同一盘棋内按顺序处理状态变更。重复消息返回已处理结果，不重复落子或发放加秒。版本过期时返回最新状态，要求客户端同步。
+3. 按服务端时间核对超时、棋局状态、当前行棋方和着法合法性。对局进行中禁止对当前棋局发起分析。
+4. 在一次数据库事务中保存着法、双方棋钟、局面、结果和新版本。提交成功后更新缓存并向双方广播。事务失败时不能发出落子成功通知。
+5. 心跳用于检测断线，客户端自动重连后获取完整状态。遗漏消息或版本跳跃时重新同步。悔棋可以减少主线步数，但棋局版本继续增加，避免旧请求在新局面生效。
+
+若白方落子成功后恰好断网，重发同一请求不得产生第二步，也不能重复加秒。若对手已应手，重连应恢复最新局面。断线裁决、悔棋计时及终局条件见[对弈规则](./game-rules.md)。
+
+## Q40 登录与权限
+
+服务端维护 Session，浏览器通过 HttpOnly Cookie 携带会话标识。首版提供注册、登录、退出、修改密码、个人资料管理和管理员权限控制。HTTP 与 WebSocket 使用同一身份，服务端再按请求核对棋局访问权。退出后旧会话不再具有操作权限。第三方登录留作扩展。
+
+游客只能体验限次临时分析。管理员可管理用户和查看运行状况、任务状态。共享同一份引擎分析结果不改变棋谱归属，也不授予访问另一位棋手个人建议的权限。

@@ -1,0 +1,37 @@
+# Local configuration, credentials and research data
+.env
+.env.*
+!.env.example
+*.local
+*.pgn
+*.pgn.*
+*.dump
+*.sql.gz
+/data/
+/backups/
+/.cache/
+/docs/毕业设计材料/
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage*
+htmlcov/
+
+# Node and browser tests
+node_modules/
+dist/
+coverage/
+playwright-report/
+test-results/
+*.tsbuildinfo
+
+# Editors and OS
+*.log
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

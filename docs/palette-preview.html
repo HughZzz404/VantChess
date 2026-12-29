@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VantChess · 配色预览</title>
+<style>
+:root{color-scheme:dark;--bg:#11100e;--panel:#211f1b;--txt:#f5f3ee;--dim:#bdb6ab;--cta:#10b981;--on:#11100e;--focus:#34d399;--line:#3c3933;--sq:#749553;--sand:#f5f3ee;--warn:#fbbf24}
+:root.light{color-scheme:light;--bg:#f5f3ee;--panel:#ffffff;--txt:#1e293b;--dim:#4a5548;--cta:#11654b;--on:#ffffff;--focus:#11654b;--line:#d7dbd5;--warn:#92400e}
+:root.raw{--sq:#8a9a7b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.5 "Segoe UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}button,select{background:var(--panel);color:var(--txt);font:inherit;cursor:pointer;border:1px solid var(--line);padding:8px 14px;border-radius:8px;min-height:42px}
+button:hover,select:hover{border-color:var(--focus)}:focus-visible{outline:3px solid var(--focus);outline-offset:2px}button:disabled{opacity:.5;cursor:default}
+header{background:var(--panel);border-bottom:1px solid var(--line)}
+.wrap{max-width:1090px;margin:auto;padding:0 28px}nav,.row,.identity,.bar,.ctrl,.chip{display:flex;align-items:center;gap:12px}nav{height:70px;justify-content:space-between}h1{font-size:29px;margin:0;letter-spacing:-.7px}h2{font-size:16px;margin:0}small,.dim{color:var(--dim)}small{font-size:13px}
+.identity{font-size:22px;font-weight:700;letter-spacing:-.5px;gap:10px}.mark{width:30px;height:30px;background:var(--cta);clip-path:polygon(0 0,26% 0,26% 19%,39% 19%,39% 0,61% 0,61% 19%,74% 19%,74% 0,100% 0,100% 33%,83% 46%,82% 77%,98% 85%,98% 100%,2% 100%,2% 85%,18% 77%,17% 46%,0 33%)}
+.bar{justify-content:space-between;margin:24px 0 18px;flex-wrap:wrap}.bar .row{flex-wrap:wrap}main{display:grid;grid-template-columns:minmax(0,1.31fr) minmax(330px,1fr);gap:26px;align-items:start}
+.left{width:min(100%,65vh,570px);justify-self:center}#board{display:grid;grid-template-columns:repeat(8,1fr);aspect-ratio:1;width:100%;overflow:hidden;border-radius:6px;container-type:inline-size}
+.cell{position:relative;display:grid;place-items:center;background:var(--sand);color:#15202a}.cell.b{background:var(--sq)}.cell.hit{box-shadow:inset 0 0 0 100px #ffda3b62}
+.cell i{font:normal 10.9cqw/1 'Segoe UI Symbol','DejaVu Sans',serif;-webkit-text-stroke:.15cqw #0b1621;filter:drop-shadow(0 1px 1px #18222b44)}.cell i.w{color:#fffdf7;-webkit-text-stroke:.30cqw #16202b}
+.cell b{font:700 1.95cqw/1 'Segoe UI';position:absolute;top:.55cqw;left:.55cqw;color:#4a5548}.cell.b b{color:#fff}.cell b.file{right:.5cqw;bottom:.55cqw;top:auto;left:auto}
+.ctrl{justify-content:center;margin:14px 0;gap:6px}.ctrl button{flex:1;padding:6px 4px}
+aside{display:grid;gap:14px;min-width:0}.box{border:1px solid var(--line);padding:20px;border-radius:14px;background:var(--panel)}.split{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.eval{font-size:31px;font-weight:700;color:var(--focus)}.accent{color:var(--focus)}.gold{color:var(--warn)}.primary{background:var(--cta);color:var(--on);border:0;font-weight:650}
+#moves{display:grid;grid-template-columns:28px 1fr 1fr;gap:4px;align-items:center;margin:12px 0 16px}#moves button{border:1px solid transparent;text-align:left;font:600 16px "Consolas",monospace;padding:8px 13px}#moves button:hover{border-color:var(--focus)}#moves .current{background:color-mix(in srgb,var(--cta) 17%,transparent);border-color:var(--cta);color:var(--focus)}
+#graph{display:block;width:100%;height:78px;margin-top:10px;cursor:crosshair}#graph circle{cursor:pointer;fill:var(--panel);stroke:var(--focus);stroke-width:2.6px}
+#graph circle.active{fill:var(--focus);stroke:var(--txt)}.swatches{display:grid;grid-template-columns:repeat(6,1fr);gap:15px;margin:8px 0 18px}
+.swatch{height:44px;border:1px solid var(--line);border-radius:7px;margin-bottom:5px}
+.chip{font-size:12px;justify-content:space-between;gap:3px;flex-wrap:wrap}code{font:13px Consolas,monospace;color:var(--dim)}footer{padding:0 0 30px}a{color:var(--focus)}
+@media(max-width:970px){.swatches{grid-template-columns:repeat(3,1fr)}main{gap:15px;grid-template-columns:1fr 328px}.wrap{padding:0 18px}.ctrl button{font-size:13px}.box{padding:16px}}
+@media(max-width:780px){main{grid-template-columns:1fr}.left{width:min(100%,540px)}nav{height:62px}.identity{font-size:18px}.mark{width:23px;height:23px}.hide{display:none}.wrap{padding:0 14px}.bar{margin:19px 0 14px}h1{font-size:23px}.ctrl{margin-bottom:0}.swatches{gap:10px}button,select{font-size:14px;padding:7px 10px}.row{gap:7px}.box{padding:15px}.chip{display:grid}.bar .row{gap:6px}}
+</style>
+</head>
+<body>
+<header><div class="wrap"><nav>
+<div class="identity"><span class="mark"></span><span id="brand">VantChess</span></div>
+<div class="row"><span id="tagline" class="dim hide">下一盘棋，看懂每一步。</span><button id="theme">浅色模式</button></div>
+</nav></div></header>
+<div class="wrap">
+<div class="bar"><h1>智能复盘 <small>　西班牙开局</small></h1>
+<div class="row">
+<select id="palette" aria-label="棋盘配色"><option value="adapt">棋盘 · 深苔绿</option><option value="raw">棋盘 · 原始苔绿</option></select></div></div>
+<main>
+<section class="left" aria-label="棋盘">
+<div id="board" role="img" aria-label="示例棋局"></div>
+<div class="ctrl"><button id="first">起点</button><button id="prev">上一步</button><button id="next">下一步</button><button id="last">末步</button><button id="flip">翻转</button></div>
+</section>
+<aside>
+<section class="box"><div class="split"><h2>局面评估</h2><small>示意值 · 白方视角</small></div>
+<div class="split"><strong class="eval" id="score"></strong><span class="dim" id="turn"></span></div>
+<svg id="graph" viewBox="0 0 320 80" preserveAspectRatio="none" aria-label="示意评估曲线，点击可跳转"></svg>
+</section>
+<section class="box"><div class="split"><h2>实战着法</h2><small id="step"></small></div><div id="moves"></div>
+<div class="split"><small>点击着法或用 ← → 回放</small><button class="primary" id="replay">回到开局</button></div></section>
+<section class="box"><div class="split"><h2>配色对比</h2><strong class="accent" id="ratio"></strong></div>
+<div class="dim" style="margin-top:9px;font-size:14px">切换棋盘绿，比较棋子轮廓。<span class="gold">黄色</span>标出上一步。</div></section>
+</aside>
+</main>
+<div class="bar"><h2>当前主题色</h2><small>StyleKit · Zen Garden × Dashboard Layout</small></div>
+<div class="swatches" id="swatches"></div>
+<footer><small>仅供设计评审，曲线并非真实引擎输出。配色取自 <a href="https://www.stylekit.top/zh/styles">StyleKit</a>，深格颜色经过调整。</small></footer>
+</div>
+<script>
+const byId=id=>document.getElementById(id), root=document.documentElement;
+const start='rnbqkbnrpppppppp................................PPPPPPPPRNBQKBNR';
+const game=[['e2','e4','e4'],['e7','e5','e5'],['g1','f3','Nf3'],['b8','c6','Nc6'],['f1','b5','Bb5'],['a7','a6','a6'],['b5','a4','Ba4'],['g8','f6','Nf6']];
+const glyph={r:'♜',n:'♞',b:'♝',p:'♟',q:'♛',k:'♚'},vals=[.24,.32,.26,.38,.23,.34,.29,.2,.28];
+const idx=c=>(8-Number(c[1]))*8+'abcdefgh'.indexOf(c[0]);
+let step=5,flip=false;
+function draw(n){
+step=Math.min(8,Math.max(0,n));const state=start.split(''),hit=[];
+for(let j=0;j<step;j++){const [a,b]=game[j].map((s,i)=>i<2?idx(s):0);state[b]=state[a];state[a]='.';if(j===step-1)hit.push(a,b)}
+let board='';
+for(let j=0;j<64;j++){
+const k=flip?63-j:j,p=state[k],r=Math.floor(k/8),c=k%8;
+board+='<div class="cell '+((r+c)%2?'b':'')+(hit.includes(k)?' hit':'')+'">'+(p==='.'?'':'<i class="'+(p.toUpperCase()===p?'w':'')+'">'+glyph[p.toLowerCase()]+'</i>')+(j%8===0?'<b>'+(8-r)+'</b>':'')+(j>=56?'<b class="file">'+'abcdefgh'[c]+'</b>':'')+'</div>';
+}
+byId('board').innerHTML=board;
+byId('board').setAttribute('aria-label','西班牙开局，第 '+step+' 步，'+(flip?'黑':'白')+'方在下');
+byId('turn').textContent=(step%2?'黑':'白')+'方行棋';
+byId('step').textContent=step+' / 8 步';
+byId('score').textContent='+'+vals[step].toFixed(2);
+byId('moves').querySelectorAll('button').forEach((b,i)=>{b.classList.toggle('current',step===i+1);b.setAttribute('aria-pressed',step===i+1)});
+byId('first').disabled=byId('prev').disabled=!step;byId('last').disabled=byId('next').disabled=step===8;
+let points=vals.map((v,i)=>[8+i*38,70-v*145]);
+byId('graph').innerHTML='<path d="M8 70H312" stroke="var(--dim)" opacity=".5" stroke-dasharray="4 4"/><polyline points="'+points.map(p=>p.join(',')).join(' ')+'" fill="none" stroke="var(--focus)" stroke-width="2.5"/>'+points.map((p,i)=>'<circle cx="'+p[0]+'" cy="'+p[1]+'" r="'+(i===step?5:3)+'" class="'+(i===step?'active':'')+'"/>').join('');
+}
+game.forEach((move,i)=>{if(!(i%2)){let a=document.createElement('small');a.textContent=(i/2+1)+'.';byId('moves').append(a)}const btn=document.createElement('button');btn.textContent=move[2];btn.onclick=()=>draw(i+1);byId('moves').append(btn)});
+byId('graph').onclick=e=>{let rect=e.currentTarget.getBoundingClientRect();draw(Math.round(((e.clientX-rect.left)/rect.width*320-8)/38))};
+byId('flip').onclick=()=>{flip=!flip;draw(step)};byId('prev').onclick=()=>draw(step-1);byId('next').onclick=()=>draw(step+1);byId('first').onclick=byId('replay').onclick=()=>draw(0);byId('last').onclick=()=>draw(8);
+document.onkeydown=e=>{if(e.target.tagName==='SELECT')return;if(e.key==='ArrowRight')draw(step+1);if(e.key==='ArrowLeft')draw(step-1)};
+function colors(){
+ const names=['页面','面板','正文','主按钮','棋盘浅格','棋盘深格'];
+ byId('swatches').innerHTML=['bg','panel','txt','cta','sand','sq'].map((t,i)=>'<div><div class="swatch" style="background:var(--'+t+')"></div><div class="chip">'+names[i]+'<code>'+getComputedStyle(root).getPropertyValue('--'+t).trim().toUpperCase()+'</code></div></div>').join('');
+ byId('theme').textContent=root.classList.contains('light')?'深色模式':'浅色模式';byId('ratio').textContent='棋格 '+(root.classList.contains('raw')?'2.71':'3.07')+' ∶ 1';
+}
+byId('theme').onclick=()=>{root.classList.toggle('light');colors()};byId('palette').onchange=e=>{root.classList.toggle('raw',e.target.value==='raw');colors()};
+colors();draw(step);
+</script>
+</body></html>
