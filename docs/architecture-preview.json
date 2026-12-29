@@ -1,0 +1,90 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "VantChess · 当前部署架构",
+    "locale": "zh-CN",
+    "quality_profile": "showcase"
+  },
+  "layout": {
+    "mode": "grid",
+    "origin": [
+      48,
+      50
+    ],
+    "cols": 4,
+    "cellW": 170,
+    "cellH": 75,
+    "gapX": 100,
+    "gapY": 95
+  },
+  "components": [
+    {
+      "id": "browser",
+      "type": "frontend",
+      "label": "浏览器",
+      "sublabel": "Vue 3 / Vite",
+      "row": 1,
+      "col": 0
+    },
+    {
+      "id": "gateway",
+      "type": "backend",
+      "label": "Nginx",
+      "sublabel": "静态页面 / 同域网关",
+      "row": 1,
+      "col": 1
+    },
+    {
+      "id": "api",
+      "type": "backend",
+      "label": "FastAPI",
+      "sublabel": "REST API / 健康检查",
+      "row": 1,
+      "col": 2
+    },
+    {
+      "id": "postgres",
+      "type": "database",
+      "label": "PostgreSQL 15",
+      "sublabel": "持久化业务数据",
+      "row": 0,
+      "col": 3
+    },
+    {
+      "id": "redis",
+      "type": "database",
+      "label": "Redis 7.4",
+      "sublabel": "缓存",
+      "row": 2,
+      "col": 3
+    }
+  ],
+  "connections": [
+    {
+      "id": "browser-gateway",
+      "from": "browser",
+      "to": "gateway",
+      "label": "HTTP",
+      "variant": "emphasis"
+    },
+    {
+      "id": "gateway-api",
+      "from": "gateway",
+      "to": "api",
+      "label": "/api/v1"
+    },
+    {
+      "id": "api-db",
+      "from": "api",
+      "to": "postgres",
+      "label": "SQL"
+    },
+    {
+      "id": "api-cache",
+      "from": "api",
+      "to": "redis",
+      "label": "Redis 协议"
+    }
+  ]
+}

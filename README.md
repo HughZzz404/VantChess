@@ -3,6 +3,7 @@
 **在线国际象棋对弈与智能复盘平台**
 
 基于 Web 的在线国际象棋平台与智能棋局分析系统的设计与实现
+
 Design and Implementation of a Web-Based Online Chess Platform and Intelligent Game Analysis System
 
 > 🚧 开发中 · 第 1 周基础环境已验收。当前可运行服务状态页与基础 API；账号、在线对弈和智能分析等业务功能尚待实现。
@@ -38,16 +39,13 @@ VantChess 面向初中级国际象棋爱好者，也兼顾初学者。项目以�
 
 ## 技术架构
 
-```mermaid
-flowchart TD
-    B[浏览器 / Vue 3] --> N[Nginx 同域网关]
-    N --> A[FastAPI]
-    A --> P[(PostgreSQL 15)]
-    A --> R[(Redis 7.4)]
-    A -. 规划：实时对弈 .-> W[WebSocket]
-    R -. 规划：分析任务 .-> C[Celery]
-    C -.-> S[Stockfish]
-```
+**当前已实现的部署架构（由 Archify 生成）**
+
+![VantChess 部署架构：Vue 3、Nginx、FastAPI、PostgreSQL 与 Redis](docs/architecture-preview.png)
+
+[下载交互式架构图 HTML](docs/architecture-preview.html) · [架构图源规格 JSON](docs/architecture-preview.json)
+
+**后续计划：** 通过 WebSocket 同步实时对弈，使用 Celery 异步调用 Stockfish，并将分析结果存入 PostgreSQL。
 
 | 层级 | 技术选型 |
 | --- | --- |
@@ -58,7 +56,7 @@ flowchart TD
 | 规划中的对弈与分析 | Chessground、WebSocket、Celery、Stockfish、ECharts |
 | 测试 | Pytest、Vitest、Playwright、Ruff |
 
-实线表示已具备的基础部署路径；虚线表示后续功能。详见[系统架构](docs/architecture.md)与[数据库设计](docs/database-design.md)。
+当前架构与未来规划分别列出。详见[系统架构](docs/architecture.md)与[数据库设计](docs/database-design.md)。
 
 ## 快速启动
 
@@ -108,7 +106,19 @@ XChess/
 - [ ] 第 11–12 周：个人数据中心、训练建议、错题本及管理功能
 - [ ] 第 13–14 周：集成回归、性能与算法实验、论文及答辩
 
-**第 1 周实测（2026-12-29）：** 后端 7/7、前端 3/3、浏览器端到端 2/2 通过；数据库升级、回退、再次升级和 Redis 故障恢复验证通过。六种屏幕尺寸检查通过。完整业务验收和性能压测尚未开展，详见[验收记录](docs/week-1.md)。
+### 第 1 周验收结果（2026-12-29）
+
+| 验收项 | 实测结果 | 状态 |
+| --- | --- | --- |
+| 后端 Pytest | 7/7 | 通过 |
+| 前端 Vitest | 3/3 | 通过 |
+| 浏览器 Playwright | 2/2 | 通过 |
+| 数据库迁移 | 升级、回退、再升级 | 通过 |
+| Redis 故障恢复 | 200 → 503 → 200 | 通过 |
+| 响应式状态页面 | 六种屏幕尺寸 | 通过 |
+| 完整业务验收与性能压测 | 尚未执行 | 待验证 |
+
+详见[第 1 周验收记录](docs/week-1.md)。
 
 ## 论文研究
 
