@@ -6,7 +6,7 @@
 
 Design and Implementation of a Web-Based Online Chess Platform and Intelligent Game Analysis System
 
-> 🚧 开发中 · 第 1 周基础环境已验收。当前可运行服务状态页与基础 API；账号、在线对弈和智能分析等业务功能尚待实现。
+> 🚧 开发中 · 第 2 周账号与权限已验收。已开放注册登录、个人中心、账号偏好、管理列表与服务状态。在线对弈和智能分析仍在规划中。
 
 [快速启动](#快速启动) · [功能规划](#功能规划) · [技术架构](#技术架构) · [开发进度](#开发进度) · [项目文档](#项目文档)
 
@@ -27,9 +27,13 @@ VantChess 面向初中级国际象棋爱好者，也兼顾初学者。项目以�
 | 交互式复盘 | 棋盘、着法列表、评估曲线联动；胜、和、负概率、棋局准确度及六级着法质量 |
 | 个性化训练 | 六维玩家画像、七项核心图表、可追溯训练建议与错题本 |
 
-以上为计划功能，并非当前版本已实现的功能。自动匹配、等级分排行榜和错题重新作答等列为扩展，不纳入首版验收。
+上表列出首版目标，已交付范围见[开发进度](#开发进度)。自动匹配、等级分排行榜和错题重新作答等列为扩展，不纳入首版验收。
 
 ## 界面设计
+
+![VantChess 登录页实测](docs/week-2/login-1440.png)
+
+[个人中心 · 桌面深色](docs/week-2/account-dark-1440.png) · [个人中心 · 手机浅色](docs/week-2/account-light-360.png)
 
 复盘界面以桌面浏览器为主，兼容平板和手机，默认深色，可切换浅色。以下为设计预览，不代表已实现的业务页面；图表使用示意数据。
 
@@ -72,7 +76,9 @@ docker compose ps --all
 
 | 本地入口 | 地址 |
 | --- | --- |
-| VantChess 服务状态 | [http://127.0.0.1:8080/](http://127.0.0.1:8080/) |
+| 登录与个人中心 | [http://127.0.0.1:8080/](http://127.0.0.1:8080/) |
+| 注册 | [http://127.0.0.1:8080/register](http://127.0.0.1:8080/register) |
+| VantChess 服务状态 | [http://127.0.0.1:8080/status](http://127.0.0.1:8080/status) |
 | Swagger UI | [http://127.0.0.1:8080/api/v1/docs](http://127.0.0.1:8080/api/v1/docs) |
 | 就绪检查 | [http://127.0.0.1:8080/api/v1/health](http://127.0.0.1:8080/api/v1/health) |
 | OpenAPI JSON | [http://127.0.0.1:8080/api/v1/openapi.json](http://127.0.0.1:8080/api/v1/openapi.json) |
@@ -91,6 +97,7 @@ XChess/
 ├── scripts/            本地环境初始化脚本
 ├── compose.yaml        完整容器部署
 ├── compose.dev.yaml    本地热更新开发覆盖配置
+├── compose.test.yaml   独立验收环境与临时数据服务
 ├── .env.example        环境变量模板
 └── LICENSE             GPL-3.0 许可证
 ```
@@ -100,11 +107,16 @@ XChess/
 采用 [14 周开发计划](docs/development-plan.md)，按可重复验证的里程碑逐步交付。
 
 - [x] 第 1 周：前后端骨架、容器部署、数据库迁移、健康检查与测试框架
-- [ ] 第 2–4 周：用户与权限、棋盘规则、回放、PGN/FEN 棋谱管理
+- [x] 第 2 周：用户与权限、服务端会话、个人资料、偏好和双主题
+- [ ] 第 3–4 周：棋盘规则、回放、PGN/FEN 棋谱管理
 - [ ] 第 5–6 周：实时对弈、棋钟、断线重连及终局
 - [ ] 第 7–10 周：Stockfish、异步分析、着法质量评价及可视化复盘
 - [ ] 第 11–12 周：个人数据中心、训练建议、错题本及管理功能
 - [ ] 第 13–14 周：集成回归、性能与算法实验、论文及答辩
+
+### 第 2 周验收结果（2026-12-30）
+
+两个独立浏览器会话可分别登录和退出。普通用户访问管理列表返回 403。改密后该账号所有会话均失效。Pytest 17 项、Vitest 5 项通过，Playwright 同一组 5 项在 Vite 和 Nginx 入口均通过。详见[第 2 周验收记录](docs/week-2.md)。
 
 ### 第 1 周验收结果（2026-12-29）
 
@@ -135,7 +147,7 @@ XChess/
 | 接口与对弈 | [HTTP API](docs/api-design.md) · [WebSocket 协议](docs/websocket-protocol.md) · [棋规](docs/game-rules.md) |
 | 智能分析 | [分析设计](docs/analysis-design.md) · [算法实验](docs/algorithm-design.md) · [个人复盘](docs/player-review.md) |
 | 界面 | [UI 规范](docs/ui-design.md) · [设计预览](docs/palette-preview.html) |
-| 验收与论文 | [测试计划](docs/test-plan.md) · [验收方案](docs/acceptance.md) · [第 1 周验收](docs/week-1.md) · [论文大纲](docs/thesis-outline.md) |
+| 验收与论文 | [测试计划](docs/test-plan.md) · [验收方案](docs/acceptance.md) · [第 1 周验收](docs/week-1.md) · [第 2 周验收](docs/week-2.md) · [论文大纲](docs/thesis-outline.md) |
 | 开发约定 | [领域术语](CONTEXT.md) · [架构决策 ADR](docs/adr/) · [仓库工作指引](AGENTS.md) |
 
 ## 许可

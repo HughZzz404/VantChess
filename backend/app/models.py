@@ -25,6 +25,7 @@ class User(Record, Base):
     username: Mapped[str] = mapped_column(sa.Text)
     display_name: Mapped[str] = mapped_column(sa.Text)
     password_hash: Mapped[str] = mapped_column(sa.Text)
+    registration_digest: Mapped[bytes | None] = mapped_column(unique=True)
     role: Mapped[str] = mapped_column(sa.Text, server_default="user")
     status: Mapped[str] = mapped_column(sa.Text, server_default="active")
     last_login_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
@@ -50,3 +51,15 @@ class UserPreferences(Record, Base):
     __table_args__ = (
         sa.CheckConstraint("theme IN ('dark', 'light')", name="ck_user_preferences_theme"),
     )
+
+
+class LoginSession(Base):
+    __tablename__ = "login_sessions"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=sa.func.gen_random_uuid())
+    created_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True), server_default=sa.func.now()
+    )
+    token_digest: Mapped[bytes] = mapped_column(unique=True)
+    user_id: Mapped[UUID] = mapped_column(sa.ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    expires_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True), index=True)

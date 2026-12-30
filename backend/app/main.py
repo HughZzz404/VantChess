@@ -10,8 +10,10 @@ from sqlalchemy.exc import SQLAlchemyError
 from starlette.exceptions import HTTPException
 from starlette.responses import JSONResponse
 
+from app.accounts import router as accounts
 from app.errors import ApiError, error_response, http_error, internal_error, validation_error
 from app.services import lifespan
+from app.session_socket import session_socket
 
 PREFIX = "/api/v1"
 router = APIRouter(prefix=PREFIX, responses={500: {"model": ApiError}})
@@ -21,6 +23,7 @@ async def request_id(request: Request, call_next):
     request.state.request_id = str(uuid4())
     response = await call_next(request)
     response.headers["X-Request-ID"] = request.state.request_id
+    response.headers["Cache-Control"] = "no-store"
     return response
 
 
@@ -83,6 +86,8 @@ def create_app() -> FastAPI:
     application.add_exception_handler(RequestValidationError, validation_error)
     application.add_exception_handler(Exception, internal_error)
     application.include_router(router)
+    application.include_router(accounts, prefix=PREFIX)
+    application.add_api_websocket_route("/ws/v1/session", session_socket)
     return application
 
 

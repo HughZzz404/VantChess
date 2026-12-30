@@ -1,0 +1,17 @@
+# Use with -p vantchess-test. The database and cache only live until stopped.
+name: vantchess-test
+services:
+  postgres:
+    volumes: !override
+      - type: tmpfs
+        target: /var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-15432}:5432"
+  redis:
+    tmpfs:
+      - /data
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-16379}:6379"
+  web:
+    ports: !override
+      - "127.0.0.1:18080:80"

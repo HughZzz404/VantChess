@@ -1,6 +1,6 @@
 # VantChess 本地开发
 
-第 1 周提供服务状态页、HTTP 接口骨架、数据服务、账号与偏好迁移以及自动化测试。首页暂时显示实际联通状态。登录、对弈、棋谱导入、Celery 和 Stockfish 的排期见[开发计划](./development-plan.md)。
+第 2 周已提供登录、注册、个人中心、会话校验与只读账号管理。入口页按会话状态跳转，服务状态页保留在 `/status`。对弈、棋谱导入、Celery 和 Stockfish 的排期见[开发计划](./development-plan.md)。
 
 ## 一次启动全部服务
 
@@ -15,7 +15,7 @@ docker compose ps --all
 
 脚本只在根目录缺少 `.env` 时创建文件，并为本地数据库生成随机密码。没有本机 Python 时也可手动复制 [`.env.example`](../.env.example) 为 `.env`，在第一次启动前填写唯一的 `POSTGRES_PASSWORD`。请保管好这个文件。PostgreSQL 在首次初始化数据卷时设置密码，之后单改配置文件不会修改库内密码。
 
-打开[状态页](http://127.0.0.1:8080/)，点击“重新检查”可发起一次新请求。也可以直接访问[就绪状态](http://127.0.0.1:8080/api/v1/health)、[Swagger UI](http://127.0.0.1:8080/api/v1/docs)和 [OpenAPI JSON](http://127.0.0.1:8080/api/v1/openapi.json)。Swagger UI 的脚本和样式使用 FastAPI 默认的外部资源，离线时可直接读取 JSON。
+打开[登录页](http://127.0.0.1:8080/)或[注册账号](http://127.0.0.1:8080/register)。注册默认创建普通用户，迁移不预置任何账号。可在[状态页](http://127.0.0.1:8080/status)点击“重新检查”。也可以直接访问[就绪状态](http://127.0.0.1:8080/api/v1/health)、[Swagger UI](http://127.0.0.1:8080/api/v1/docs)和 [OpenAPI JSON](http://127.0.0.1:8080/api/v1/openapi.json)。Swagger UI 的脚本和样式使用 FastAPI 默认的外部资源，离线时可直接读取 JSON。
 
 | 服务 | 预期状态 | 职责 |
 | --- | --- | --- |
@@ -57,7 +57,7 @@ npm.cmd ci
 npm.cmd run dev
 ```
 
-浏览器访问 [Vite 本地入口](http://127.0.0.1:5173/)。Axios 使用相对路径 `/api/v1`，由 Vite 代理到 `127.0.0.1:8000`。Nginx 和 Vite 都预留了 `/ws/` 升级转发，当前未开放对弈 WebSocket。切回整套服务前，用 Ctrl+C 停止两个热更新进程，再运行根目录的 Compose 启动命令。
+浏览器访问 [Vite 本地入口](http://127.0.0.1:5173/)。Axios 使用相对路径 `/api/v1`，由 Vite 代理到 `127.0.0.1:8000`。Nginx 和 Vite 都支持 `/ws/v1/session`，当前未开放对弈 WebSocket。切回整套服务前，用 Ctrl+C 停止两个热更新进程，再运行根目录的 Compose 启动命令。
 
 ## 迁移与测试
 
@@ -89,4 +89,30 @@ npm.cmd run build
 npm.cmd run test:e2e
 ```
 
-接口字段见[HTTP 约定](./api-design.md)，本周测试结果与未覆盖范围见[第 1 周记录](./week-1.md)。
+默认浏览器测试只检查服务状态。账号测试会创建随机用户，使用下面的隔离环境运行。接口字段见[HTTP 约定](./api-design.md)，结果见[第 1 周](./week-1.md)和[第 2 周](./week-2.md)。
+
+## 第 2 周隔离验收
+
+从仓库根目录执行。测试覆盖文件使用 Compose 的 `!override`，单独项目名为 `vantchess-test`，PostgreSQL 和 Redis 使用临时内存盘。停止后测试数据消失。先确认热更新开发模式未占用本机数据库与 Redis 端口，常规 8080 部署可以同时运行。
+
+```powershell
+docker compose -p vantchess-test -f compose.yaml -f compose.test.yaml up --build -d --wait
+Set-Location backend
+$env:VANTCHESS_INTEGRATION = "1"
+uv run --locked pytest -q
+Remove-Item Env:VANTCHESS_INTEGRATION
+uv run --locked ruff check .
+uv run --locked ruff format --check .
+uv run --locked alembic check
+Set-Location ../frontend
+npm.cmd test
+npm.cmd run build
+$env:E2E_BASE_URL = "http://127.0.0.1:18080"
+$env:E2E_ACCOUNTS = "1"
+npm.cmd run test:e2e
+Remove-Item Env:E2E_ACCOUNTS, Env:E2E_BASE_URL
+Set-Location ..
+docker compose -p vantchess-test -f compose.yaml -f compose.test.yaml down
+```
+
+若要同时验证 Vite，在关闭测试环境前另开前端终端，设置 `$env:VANTCHESS_TEST_PROXY = "1"` 后执行 `npm.cmd run dev -- --port 18173`。此时代理指向隔离网关。把浏览器测试的 `E2E_BASE_URL` 改为 `http://127.0.0.1:18173`，保持 `E2E_ACCOUNTS=1` 再运行。测试生成的屏幕截图位于 `frontend/test-results/`，下次运行时会刷新。

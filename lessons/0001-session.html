@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cookie 与 Session · VantChess</title>
+<link rel="stylesheet" href="../assets/lesson.css">
+<script src="../assets/lesson.js" defer></script>
+</head>
+<body>
+<header><div class="wrap">
+<nav aria-label="课程导航"><strong>♞ VantChess</strong><div class="row"><a href="../lessons/0001-session.html" aria-current="page">01 会话</a><a href="../lessons/0002-permissions.html">02 权限</a><a href="../reference/account.html">答辩速查</a></div></nav>
+<div class="hero"><div class="kicker">WEEK 02　/　读代码讲原理　·　01　/　约 4 分钟</div>
+<h1>刷新页面后，网站怎么认出我？</h1><p>假设你是棋手小林。你刚登录，按下 F5，个人中心依然显示你的名字。试着从浏览器讲到数据库。</p></div>
+</div></header>
+<main>
+
+<section class="intro">
+<div><h3>浏览器保管 Cookie</h3><p>服务器通过 <code>Set-Cookie</code> 让浏览器保存一个值。下次请求同一站点的合适路径，浏览器自动在 <code>Cookie</code> 请求头里带上它。这里的名字叫 <code>vc_session</code>。<a href="https://www.rfc-editor.org/rfc/rfc6265.html#section-3.1">看一发一回</a></p></div>
+<div><h3>服务器管理 Session（会话）</h3><p>在 VantChess，一次成功登录对应 PostgreSQL 的一条 <code>login_sessions</code> 记录。它把标识的摘要、用户编号和过期时间放在一起。后端拿收到的值计算摘要，再查这条记录。<a href="../backend/app/models.py">看模型</a></p></div>
+</section>
+<section>
+<h2>跟着小林走一遍</h2>
+<p class="note">点击下方步骤。G 和 A 代表两个不同的随机值。这里只模拟关键请求，省略了偏好读取等操作，不会访问你的账号。</p>
+<div class="lab" data-lab>
+<div class="switch" role="group" aria-label="选择场景"><button type="button" data-step="step-0">① 初次打开</button><button type="button" data-step="step-1">② 注册</button><button type="button" data-step="step-2">③ 登录</button><button type="button" data-step="step-3">④ 刷新</button><button type="button" data-step="step-4">⑤ 退出</button></div>
+<div data-panel class="scene" aria-live="polite"></div>
+<template id="step-0">
+<div class="spread"><samp class="route">GET /api/v1/session</samp><span class="tag">200 · user = null</span></div>
+<div class="flow"><div><h3>浏览器</h3><strong>收到游客值 G</strong><p>这是第一次访问，还没有登录。</p></div><div><h3>FastAPI</h3><strong>session()</strong><p>没找到用户，发放 Cookie 和防跨站请求令牌。</p></div><div><h3>PostgreSQL</h3><strong>没有登录记录</strong><p>此时不会为游客创建登录会话。</p></div></div>
+<p class="key">有 Cookie 就算登录吗？观察右侧数据库。此时浏览器已有 G，服务端仍然返回游客状态。</p>
+<details><summary>看对应源码</summary><span class="path">backend/app/accounts.py · session() · 189–195</span><pre>token = request.cookies.get(COOKIE)
+user = lookup(db, token)
+token = token or issue_cookie(request, response)</pre></details>
+</template>
+<template id="step-1">
+<div class="spread"><samp class="route">POST /api/v1/users</samp><span class="tag">201 · 账号已创建</span></div>
+<div class="flow"><div><h3>浏览器</h3><strong>仍带游客值 G</strong><p>发送注册资料和写请求所需的校验头。</p></div><div><h3>FastAPI</h3><strong>register()</strong><p>保存密码哈希，返回资料。这里暂停在页面自动登录之前。</p></div><div><h3>PostgreSQL</h3><strong>有账号，无登录记录</strong><p>新建 users 和 user_preferences 记录。</p></div></div>
+<p class="key">现在若直接访问受保护的 GET /me，会得到 401。界面看起来像“注册即登录”，因为前端紧接着还会执行第 ③ 步。</p>
+<details><summary>看对应源码</summary><span class="path">frontend/src/stores/account.ts · signIn() · 66–78，节选</span><pre>if (registrationKey) {
+  await api.post('/users', body, {
+    headers: { ...headers(), 'Idempotency-Key': registrationKey },
+  })
+}
+const { data } = await api.post&lt;SessionInfo>('/session', body, { headers: headers() })</pre></details>
+</template>
+<template id="step-2">
+<div class="spread"><samp class="route">POST /api/v1/session</samp><span class="tag">201 · 小林已登录</span></div>
+<div class="flow"><div><h3>浏览器</h3><strong>用 A 替换 G</strong><p>浏览器收到新的 vc_session。页面另收到用户资料和新防跨站令牌。</p></div><div><h3>FastAPI</h3><strong>login()</strong><p>核验密码与账号状态，签发新的随机值 A。</p></div><div><h3>PostgreSQL</h3><strong>新增一条登录记录</strong><p>存 A 的摘要、用户编号和到期时间。本项目固定为 7 天。</p></div></div>
+<p class="key">刚才两个接口都返回 201。前一个创建账号，这一个创建登录会话。登录后要用新的 Cookie 和新的防跨站令牌。</p>
+<details><summary>看对应源码</summary><span class="path">backend/app/accounts.py · login() · 248–256，节选</span><pre>token = issue_cookie(request, response)
+user.last_login_at = now
+user.registration_digest = None
+db.add(
+    LoginSession(
+        token_digest=digest(token), user_id=user.id, expires_at=now + timedelta(seconds=TTL)
+    )
+)
+db.commit()</pre></details>
+</template>
+<template id="step-3">
+<div class="spread"><samp class="route">GET /api/v1/session</samp><span class="tag">200 · user = 小林</span></div>
+<div class="flow"><div><h3>浏览器</h3><strong>自动带回 A</strong><p>刷新后 Vue 重新启动，调用 account.restore()。不用重新输入密码。</p></div><div><h3>FastAPI</h3><strong>session() → lookup()</strong><p>按 A 的摘要查找会话，检查有效期和账号状态，返回小林的资料。</p></div><div><h3>PostgreSQL</h3><strong>原来的记录仍有效</strong><p>查询命中，账号处于 active。前端据此恢复个人中心。</p></div></div>
+<p class="key">这是答辩的关键。页面内存重新初始化了，浏览器保存的 Cookie 仍在，服务端也仍有匹配的有效记录。</p>
+<details><summary>看对应源码</summary><span class="path">frontend/src/main.ts · 30　/　frontend/src/stores/account.ts · restore() · 58–64，节选</span><pre>const ready = account.restore()
+
+// restore() 中的请求
+await accept((await api.get&lt;SessionInfo>('/session')).data)</pre></details>
+</template>
+<template id="step-4">
+<div class="spread"><samp class="route">DELETE /api/v1/session</samp><span class="tag">204 · 退出成功</span></div>
+<div class="flow"><div><h3>浏览器</h3><strong>清除 A</strong><p>收到删除 Cookie 的响应，前端清空当前账号状态。</p></div><div><h3>FastAPI</h3><strong>logout()</strong><p>校验这次写请求，只撤销当前会话。</p></div><div><h3>PostgreSQL</h3><strong>删会话，保留账号</strong><p>小林的账号和偏好还在，其他独立登录仍可继续。</p></div></div>
+<p class="key">即使旧值 A 再次出现，服务端也查不到相应会话。此时访问 GET /me 会得到 401。</p>
+<details><summary>看对应源码</summary><span class="path">backend/app/accounts.py · logout() · 261–266</span><pre>db.execute(
+    delete(LoginSession).where(LoginSession.token_digest == digest(request.cookies[COOKIE]))
+)
+db.commit()
+response.delete_cookie(COOKIE)</pre></details>
+</template>
+</div>
+<details><summary>代码里的 token 变量，为什么看起来有两个？</summary>
+<p>前端 <code>account.ts</code> 的 <code>token</code> 来自响应体里的 <code>csrf_token</code>，写请求把它放进 <code>X-CSRF-Token</code>。后端 <code>lookup()</code> 使用的值则来自 <code>vc_session</code>。这个 Cookie 带有 HttpOnly，浏览器能发送它，网页脚本无法通过 <code>document.cookie</code> 读取它。<a href="https://developer.mozilla.org/zh-CN/docs/Web/HTTP/Guides/Cookies">MDN</a> · <a href="https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html">OWASP</a></p></details>
+</section>
+<section class="practice" data-quiz>
+<div class="tag" data-progress></div>
+<div data-stage></div>
+<div role="status" aria-live="polite" class="feedback"></div>
+<template>
+<h3>登录后刷新，GET /session 靠什么找回这次登录？</h3>
+<div class="choices"><button type="button" data-why="昵称能修改，服务端需要据此定位到具体的一次登录吗？">前端保存的昵称</button><button type="button" data-ok data-why="浏览器发回 Cookie，后端用标识的摘要查找有效记录。">浏览器带的标识</button><button type="button" data-why="刷新走的是 GET /session，没有再次提交密码。">上次提交的密码</button></div>
+</template>
+<template>
+<h3>只执行了注册，还没执行登录。再次 GET /session 会得到什么？</h3>
+<div class="choices"><button type="button" data-ok data-why="这是公开查询接口。它可以成功返回 user 为 null。">200 · 游客</button><button type="button" data-why="注册创建了账号，但还缺一次成功登录。">200 · 棋手</button><button type="button" data-why="查询会话状态允许游客访问。受保护的 /me 才会拒绝。">401 · 拒绝</button></div>
+</template>
+<template>
+<h3>小林已成功退出。若旧的 A 再次随 GET /me 到达，会发生什么？</h3>
+<div class="choices"><button type="button" data-why="这条会话已经被删除，单独的 Cookie 值无法恢复它。">200 · 成功</button><button type="button" data-why="先想想服务器还能不能确认小林是谁。">403 · 拒绝</button><button type="button" data-ok data-why="账号依然存在，但该登录记录已撤销。对照 test_login_rotates_credentials_and_logout_revokes_replayed_session。">401 · 拒绝</button></div>
+</template>
+</section>
+<section class="recall"><h2>合上代码，用 30 秒讲给老师听</h2>
+<p>“浏览器明明刷新了，为什么不用再输密码？那退出之后呢？”</p>
+<details><summary>先口述，再核对示范回答</summary>
+<p>登录成功后，浏览器保存随机会话标识，后端把它的摘要和用户编号、过期时间存到 PostgreSQL。刷新时前端请求会话状态，浏览器自动带回标识。后端查到记录且会话未过期、账号可用，就返回用户资料。退出会删除当前记录并清除 Cookie，旧值因此失效。</p></details></section>
+<section class="refs"><p>首选原文　<a href="https://www.rfc-editor.org/rfc/rfc6265.html#section-3.1">RFC 6265 §3.1</a>，只看两行包含 SID 的请求与响应，试着把 SID 换成 vc_session。</p>
+<p>项目证据　<a href="../docs/api-design.md">账号接口</a> · <a href="../backend/tests/test_accounts.py">注册与退出测试</a> · <a href="https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html">OWASP 会话撤销</a></p>
+<p>卡住时直接问我，例如“带我读一遍 lookup() 的三个条件”。练习只在当前页面运行，不保存答案。</p></section>
+<footer><span>VantChess　/　账号与权限</span><div class="row"><a href="../reference/account.html">答辩速查</a><a href="../lessons/0002-permissions.html">02 权限</a></div></footer>
+</main>
+</body>
+</html>

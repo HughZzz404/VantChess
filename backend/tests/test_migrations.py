@@ -1,14 +1,13 @@
 import os
-from uuid import uuid4
 
 import pytest
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, inspect, text
+from sqlalchemy import inspect, text
 from sqlalchemy.exc import IntegrityError
 
-from app.config import BACKEND_ROOT, Settings
+from app.config import BACKEND_ROOT
 from app.main import app
 
 pytestmark = [
@@ -20,29 +19,9 @@ pytestmark = [
 ]
 
 
-@pytest.fixture
-def empty_database(monkeypatch):
-    name = f"vantchess_test_{uuid4().hex}"
-    admin = create_engine(
-        Settings().database_url.set(database="postgres"), isolation_level="AUTOCOMMIT"
-    )
-    with admin.connect() as conn:
-        conn.exec_driver_sql(f'CREATE DATABASE "{name}"')
-        try:
-            monkeypatch.setenv("POSTGRES_DB", name)
-            db = create_engine(Settings().database_url)
-            try:
-                yield db
-            finally:
-                db.dispose()
-        finally:
-            conn.exec_driver_sql(f'DROP DATABASE "{name}"')
-    admin.dispose()
-
-
 def test_empty_database_round_trip_and_readiness(empty_database):
     config = Config(BACKEND_ROOT / "alembic.ini")
-    tables = {"users", "user_preferences"}
+    tables = {"users", "user_preferences", "login_sessions"}
     assert not inspect(empty_database).get_table_names()
     command.upgrade(config, "head")
     assert tables <= set(inspect(empty_database).get_table_names())

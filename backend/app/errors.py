@@ -12,6 +12,12 @@ class ApiError(BaseModel):
     details: dict | None = None
 
 
+class RequestError(HTTPException):
+    def __init__(self, status: int, code: str, message: str):
+        super().__init__(status, message)
+        self.code = code
+
+
 def error_response(
     request: Request, status: int, code: str, message: str, *, details=None, headers=None
 ) -> JSONResponse:
@@ -25,6 +31,8 @@ def error_response(
 
 
 async def http_error(request: Request, exc: HTTPException) -> JSONResponse:
+    if isinstance(exc, RequestError):
+        return error_response(request, exc.status_code, exc.code, exc.detail)
     messages = {
         404: ("NOT_FOUND", "资源不存在"),
         405: ("METHOD_NOT_ALLOWED", "请求方法不允许"),

@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>账号与权限答辩速查 · VantChess</title>
+<link rel="stylesheet" href="../assets/lesson.css">
+<script src="../assets/lesson.js" defer></script>
+</head>
+<body>
+<header><div class="wrap">
+<nav aria-label="课程导航"><strong>♞ VantChess</strong><div class="row"><a href="../lessons/0001-session.html">01 会话</a><a href="../lessons/0002-permissions.html">02 权限</a><a href="../reference/account.html" aria-current="page">答辩速查</a></div></nav>
+<div class="hero"><div class="kicker">WEEK 02　/　答辩速查　·　A4</div>
+<h1>登录与权限 · 一页速查</h1><p>讲解顺序　浏览器带什么 → 服务端查什么 → 哪一步决定能否访问。</p></div>
+</div></header>
+<main>
+
+<section><h2>三个容易混淆的词</h2>
+<p><strong>Cookie</strong>　浏览器按站点规则保存、随请求发送的数据。<code>vc_session</code> 装着一个随机标识，网页脚本无法通过 <code>document.cookie</code> 读取它。</p>
+<p><strong>登录会话</strong>　服务端在 <code>login_sessions</code> 中保存标识摘要、用户编号与到期时间。查询时还检查 <code>users.status</code>。本项目会话存在 PostgreSQL。</p>
+<p><strong>CSRF 令牌</strong>　前端从 JSON 获取 <code>csrf_token</code>，写请求时放进 <code>X-CSRF-Token</code>。后端同时检查请求来源。它与浏览器自动发送的 Cookie 分工不同。</p></section>
+<section><h2>从页面追到接口</h2>
+<p class="note">路径统一省略 /api/v1。下表显示典型成功路径，行号对应本地第 2 周代码。</p>
+<table><thead><tr><th>页面操作</th><th>方法与路径</th><th>观察重点</th></tr></thead><tbody>
+<tr><td>首次进入</td><td><code>GET /session</code></td><td>200，user 为 null 也正常。游客能拿到 Cookie。</td></tr>
+<tr><td>注册</td><td><code>POST /users</code></td><td>201，创建账号和默认偏好。前端接着单独登录。</td></tr>
+<tr><td>登录</td><td><code>POST /session</code></td><td>201，签发新 Cookie 和令牌，创建登录记录。</td></tr>
+<tr><td>刷新</td><td><code>GET /session</code></td><td>200，有效会话返回资料，前端再读取偏好。</td></tr>
+<tr><td>退出</td><td><code>DELETE /session</code></td><td>204，撤销当前会话，清除 Cookie。</td></tr>
+<tr><td>成功改密</td><td><code>PUT /me/password</code></td><td>204，撤销该账号所有会话，其他用户不受影响。</td></tr>
+</tbody></table></section>
+<section><h2>同一个 GET /admin/users 请求</h2>
+<p><strong>401</strong>　<code>current_user()</code> 找不到有效身份，返回 SESSION_REQUIRED。<br>
+<strong>403</strong>　有身份，<code>require_admin()</code> 发现角色不符，返回 ADMIN_REQUIRED。<br>
+<strong>200</strong>　检查通过后，<code>list_accounts()</code> 才查询并返回账号列表。</p>
+<p class="key">追问　所有 403 都代表没有管理员权限吗？还要看错误码。写请求的 CSRF_FAILED 表示来源或防跨站请求校验未通过。</p></section>
+<section><h2>答辩现场打开这三处</h2>
+<p><code>frontend/src/stores/account.ts</code>　58–83 行。按 restore → signIn → signOut 读请求顺序。<br>
+<code>backend/app/accounts.py</code>　123–168 行查身份和角色，233–266 行看创建与撤销会话。<br>
+<code>frontend/e2e/accounts.spec.ts</code>　搜索 admin/users。对比页面提示和后端 403 断言。</p>
+</section>
+<section class="refs"><p>原文　<a href="https://www.rfc-editor.org/rfc/rfc6265.html#section-3.1">RFC 6265 §3.1</a> · <a href="https://developer.mozilla.org/zh-CN/docs/Web/HTTP/Guides/Cookies">MDN Cookie</a> · <a href="https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html">OWASP 会话</a> · <a href="https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html">OWASP CSRF</a> · <a href="https://fastapi.tiangolo.com/zh/tutorial/dependencies/">FastAPI 依赖项</a> · <a href="../docs/api-design.md">项目接口</a></p></section>
+<footer><span>VantChess　/　账号与权限</span><div class="row"><a href="../lessons/0001-session.html">01 会话</a><a href="../lessons/0002-permissions.html">02 权限</a></div></footer>
+</main>
+</body>
+</html>

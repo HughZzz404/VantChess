@@ -33,15 +33,29 @@ Redis 故障时的 503 示例
 - 写请求校验会话与来源，使用防跨站请求令牌。重复提交创建、导入确认和分析时使用 `Idempotency-Key`，仅在同一调用方和操作内复用；同键不同参数返回 409。
 - 列表和图表共用 `side`、`time_control`、`source`、`from`、`to`。画像 `window` 取 10、20、50 或 all，默认 20。筛选后再取窗口。
 
-## 账号与房间
+## 第 2 周账号与权限
+
+浏览器先请求 `GET /session`，保留 Cookie，并将响应字段 `csrf_token` 写入后续写请求的 `X-CSRF-Token` 请求头。服务端要求 `Origin` 与入口的协议、主机和端口一致。令牌或来源错误返回 403 和 `CSRF_FAILED`。登录后使用新的令牌，退出和改密后重新初始化。账号响应使用 `Cache-Control: no-store`。
+
+Cookie 名为 `vc_session`，设置 HttpOnly、SameSite=Lax、Path=/，HTTPS 下加 Secure。游客 Cookie 仅用于写请求校验和区分注册重试。登录时生成新的随机值，服务端只保存摘要，固定有效期为 7 天。每次访问个人或管理资源时检查账号状态。资料字段为 `id`、`username`、`display_name`、`role`。
 
 | 方法与路径 | 输入及权限 | 成功结果 |
 | --- | --- | --- |
-| POST `/users` | 游客，用户名和密码 | 用户资料，不回传密码字段 |
-| POST `/session`、DELETE `/session` | 登录凭据或当前会话 | 登录设置 HttpOnly Cookie，退出撤销会话并结束相关实时连接 |
-| GET / PATCH `/me` | 本人，可修改显示名 | 当前个人资料及角色 |
-| PUT `/me/password` | 旧密码、新密码 | 204 |
-| GET / PATCH `/me/preferences` | 主题、悔棋偏好、棋盘方向 | 保存后的偏好 |
+| GET `/session` | 公开 | 200，`user` 为个人资料或 null，另返回 `csrf_token` |
+| POST `/users` | 游客，`username` 和 `password` | 201，返回资料，初始显示名与用户名相同。页面随后单独登录 |
+| POST `/session` | `username`、`password` | 201，设置 Cookie，返回资料与新令牌。凭据错误或账号停用统一返回 401 |
+| DELETE `/session` | 当前登录 | 204，仅撤销当前会话 |
+| GET / PATCH `/me` | 本人，更新仅接受 `display_name` | 200，个人资料与角色 |
+| PUT `/me/password` | `old_password`、`new_password` | 204，撤销该账号全部会话。原密码错误返回 403，新旧相同返回 422 |
+| GET / PATCH `/me/preferences` | `theme` 为 dark 或 light，`allow_takeback`、`board_flipped` 为布尔值。更新至少一项 | 200，完整偏好 |
+| GET `/admin/users` | 管理员，可选 UUID 游标和 1–100 的 `limit`，默认 20 | 200，按 ID 升序返回资料与 `status`。游客 401，普通账号 403 |
+
+用户名去除首尾空白后为 2–32 个字母、数字、下划线或短横线，支持中文，登录和查重按数据库小写比较。显示名去除首尾空白后为 1–32 个字符，排除控制字符等 Unicode C 类字符。密码保留空格，长度 8–128 个字符。注册可附 `Idempotency-Key`（1–128 个字符），同一游客在账号首次登录前以相同键及相同参数重试返回原资料。键冲突、用户名被占用或已登录时注册均返回 409。
+
+## 后续房间接口
+
+| 方法与路径 | 输入及权限 | 成功结果 |
+| --- | --- | --- |
 | POST `/rooms` | 登录，颜色和时限 | 房间标识、房间号和邀请链接 |
 | POST `/rooms/join` | 登录，房间号或邀请码二选一 | 房间及所在席位，满员或试图同时执双方返回 409 |
 | GET `/rooms/{id}` | 房间成员 | 席位、准备状态、时限和已生成的棋局标识 |
@@ -72,7 +86,7 @@ Redis 故障时的 503 示例
 | GET `/me/suggestions` | 返回证据、练习建议及可跳转的 game_id 和 ply |
 | GET `/me/mistakes` | 支持按 tag、收录来源及游标筛选 |
 | PUT / DELETE `/me/mistakes/{move_id}/bookmark` | 设定或取消手动收藏，保留独立的自动收录状态 |
-| GET `/admin/users`、PATCH `/admin/users/{id}` | 管理员查询和调整账号状态 |
+| PATCH `/admin/users/{id}` | 管理员调整账号状态，查询接口见第 2 周 |
 | GET `/admin/tasks`、GET `/admin/status` | 管理员查看队列、失败码、服务运行与最近更新时间 |
 
 ## 快速分析示例

@@ -1,6 +1,8 @@
 # 测试计划与需求追踪
 
-本计划覆盖[软件需求](./SRS.md)。第 1 周基础检查见[验收记录](./week-1.md)和[复验步骤](./development.md)。下表 T01–T18 仍为计划用例。测试报告记录构建版本、机器配置、数据集版本、步骤、期望、实测、证据文件及缺陷编号。
+本计划覆盖[软件需求](./SRS.md)。第 1 周基础检查见[验收记录](./week-1.md)和[复验步骤](./development.md)。[第 2 周](./week-2.md)完成 T01 账号流程，T15、T16 仅完成账号相关部分。其余业务场景按计划推进。测试报告记录构建版本、机器配置、数据集版本、步骤、期望、实测、证据文件及缺陷编号。
+
+账号回归包括[接口与会话](../backend/tests/test_accounts.py)、[前端校验](../frontend/src/api/account.test.ts)及[双浏览器和设备矩阵](../frontend/e2e/accounts.spec.ts)。以旧 Cookie 分别重试 HTTP 请求与 WebSocket 握手。普通账号直接访问管理列表时必须由服务端拒绝。改密撤销全部会话，单次退出保留其他登录。屏幕尺寸及主题检查使用真实注册和偏好接口。
 
 基础回归覆盖[接口响应](../backend/tests/test_api.py)、[迁移往返与账号约束](../backend/tests/test_migrations.py)、[前端状态解析](../frontend/src/api/health.test.ts)和[浏览器联调](../frontend/e2e/health.spec.ts)。服务状态页使用真实健康检查，异常演练与浏览器模拟响应分开记录。
 

@@ -4,11 +4,14 @@ PostgreSQL 首版逻辑设计，落实[核心业务表与报告规则](./data-mo
 
 第 1 周使用 `lower(btrim(username))` 唯一索引，去掉首尾空格后用户名不得为空。账号默认角色为 user、状态为 active。偏好默认为深色、棋盘未翻转、允许接收悔棋申请。ORM 更新时刷新 `updated_at`。迁移不预置账号或示例棋谱。
 
+第 2 周的[会话迁移](../backend/migrations/versions/0002_sessions.py)增加 `login_sessions` 和用户表可空唯一列 `registration_digest bytea`。注册时用 Argon2id 保存密码哈希。注册重试仅保存游客 Cookie 与幂等键组合的摘要，首次登录后清空。登录会话固定过期时间，撤销时直接删除，登录时清理过期行。降级到 `0001_accounts` 会结束登录，原账号和偏好保留。
+
 ## 关系图
 
 ```mermaid
 erDiagram
   users ||--o| user_preferences : configures
+  users ||--o{ login_sessions : signs_in
   users ||--o{ rooms : hosts
   rooms o|--o| games : starts
   games ||--|{ game_players : seats
@@ -36,6 +39,7 @@ erDiagram
 | --- | --- | --- |
 | `users` | `username text`、`display_name text`、`password_hash text`、`role text`、`status text`、`last_login_at timestamptz?` | 规范化用户名唯一，角色为 user 或 admin，状态为 active 或 disabled |
 | `user_preferences` | `user_id`、`allow_takeback bool`、`theme text`、`board_flipped bool` | 用户唯一，深浅主题取 dark 或 light |
+| `login_sessions` | `user_id`、`token_digest bytea`、`expires_at timestamptz` | 摘要唯一，用户与到期时间各有索引，删除用户时级联删除会话 |
 | `rooms` | `host_id`、`guest_id?`、`code text`、`invite_digest text`、`host_color text`、`initial_sec int`、`increment_sec int`、`host_ready bool`、`guest_ready bool`、`state text` | 邀请摘要唯一，活跃房间号唯一，两个席位不能是同一账号，时限只取五档 |
 
 ## 对局与导入

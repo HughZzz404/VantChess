@@ -20,6 +20,27 @@ def test_live_does_not_require_database_or_cache(app):
     assert UUID(response.headers["x-request-id"]).version == 4
 
 
+def test_guest_writes_require_the_same_origin_and_browser_token(app):
+    with TestClient(app) as client:
+        bootstrap = client.get("/api/v1/session")
+        assert bootstrap.status_code == 200
+        assert bootstrap.json()["user"] is None
+        token = bootstrap.json()["csrf_token"]
+        for origin, value in [
+            ("http://testserver", ""),
+            ("https://other.test", token),
+            ("", token),
+        ]:
+            response = client.post(
+                "/api/v1/users",
+                headers={"Origin": origin, "X-CSRF-Token": value},
+                json={"username": "guest", "password": "unused-password"},
+            )
+            assert response.status_code == 403
+            assert response.json()["code"] == "CSRF_FAILED"
+            assert token not in response.text
+
+
 def test_error_envelope_matches_request_and_preserves_allow_header(app):
     with TestClient(app) as client:
         response = client.post("/api/v1/health/live")

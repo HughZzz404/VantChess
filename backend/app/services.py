@@ -18,6 +18,7 @@ async def lifespan(app: FastAPI):
     app.state.schema_head = migrations.get_current_head()
     db = create_engine(
         config.database_url,
+        hide_parameters=True,
         pool_pre_ping=True,
         pool_timeout=2,
         connect_args={"connect_timeout": 3, "options": "-c statement_timeout=3000"},

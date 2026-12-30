@@ -1,14 +1,46 @@
-import { createApp, h } from 'vue'
+import { createApp } from 'vue'
 import { createPinia } from 'pinia'
-import { createRouter, createWebHistory, RouterView } from 'vue-router'
+import { createRouter, createWebHistory } from 'vue-router'
+import App from './App.vue'
+import AuthPage from './AuthPage.vue'
+import AccountPage from './AccountPage.vue'
+import AdminPage from './AdminPage.vue'
 import StatusPage from './StatusPage.vue'
+import { api } from './api/client'
+import { useAccount } from './stores/account'
 import 'element-plus/theme-chalk/base.css'
 import 'element-plus/theme-chalk/el-button.css'
 import './style.css'
 
+const pinia = createPinia()
+const account = useAccount(pinia)
 const router = createRouter({
   history: createWebHistory(),
-  routes: [{ path: '/', component: StatusPage }],
+  routes: [
+    { path: '/', redirect: '/account' },
+    { path: '/login', component: AuthPage, meta: { title: '登录' } },
+    { path: '/register', component: AuthPage, meta: { title: '注册' } },
+    { path: '/account', component: AccountPage, meta: { title: '个人中心', private: true } },
+    { path: '/admin', component: AdminPage, meta: { title: '管理后台', private: true } },
+    { path: '/status', component: StatusPage, meta: { title: '服务状态' } },
+    { path: '/:pathMatch(.*)*', redirect: '/' },
+  ],
 })
 
-createApp({ render: () => h(RouterView) }).use(createPinia()).use(router).mount('#app')
+const ready = account.restore()
+router.beforeEach(async to => {
+  if (to.path !== '/status') await ready
+  if (to.meta.private && !account.user) return '/login'
+  if (account.user && ['/login', '/register'].includes(to.path)) return '/account'
+  document.title = to.meta.title + ' · VantChess'
+})
+
+api.interceptors.response.use(undefined, error => {
+  if (error.response?.data?.code === 'SESSION_REQUIRED') {
+    account.clear('登录已失效，请重新登录')
+    if (router.currentRoute.value.meta.private) void router.replace('/login')
+  }
+  return Promise.reject(error)
+})
+
+createApp(App).use(pinia).use(router).mount('#app')

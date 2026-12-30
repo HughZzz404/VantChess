@@ -15,16 +15,6 @@ onMounted(health.refresh)
 </script>
 
 <template>
-  <header>
-    <div class="frame top">
-      <div class="brand"><img src="/knight.svg" alt="" width="34" height="34" />VantChess</div>
-      <a href="/api/v1/docs" target="_blank" rel="noopener">
-        接口文档
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11" /></svg>
-      </a>
-    </div>
-  </header>
-
   <main class="frame">
     <section class="summary" aria-live="polite">
       <div class="eyebrow">开发环境</div>
@@ -62,6 +52,7 @@ onMounted(health.refresh)
     </section>
     <footer>
       <a href="/api/v1/health" target="_blank" rel="noopener">/api/v1/health</a>
+      <a href="/api/v1/docs" target="_blank" rel="noopener">接口文档 ↗</a>
       <a href="/api/v1/openapi.json" target="_blank" rel="noopener">OpenAPI JSON ↗</a>
     </footer>
   </main>

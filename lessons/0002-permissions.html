@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>后台权限与状态码 · VantChess</title>
+<link rel="stylesheet" href="../assets/lesson.css">
+<script src="../assets/lesson.js" defer></script>
+</head>
+<body>
+<header><div class="wrap">
+<nav aria-label="课程导航"><strong>♞ VantChess</strong><div class="row"><a href="../lessons/0001-session.html">01 会话</a><a href="../lessons/0002-permissions.html" aria-current="page">02 权限</a><a href="../reference/account.html">答辩速查</a></div></nav>
+<div class="hero"><div class="kicker">WEEK 02　/　读代码讲原理　·　02　/　约 4 分钟</div>
+<h1>已经登录，为什么还进不了后台？</h1><p>固定同一个请求，只改变访问者。你要能指出 FastAPI 在哪一行拒绝请求，以及为什么。</p></div>
+</div></header>
+<main>
+
+<section class="intro"><div><h3>第一问　你是谁？</h3><p><strong>身份认证</strong>。<code>current_user()</code> 查找有效会话及可用账号。对于这个受保护的接口，查不到时返回 <code>401</code>。</p></div>
+<div><h3>第二问　你能做这件事吗？</h3><p><strong>权限检查</strong>。<code>require_admin()</code> 从上一步获得用户，再看角色。普通棋手身份有效，访问账号管理列表仍然会得到 <code>403</code>。</p></div></section>
+<section><h2>同一份账号列表，换三种身份</h2>
+<p class="note">先预测，再选择身份。模拟直接调用后端接口的结果。假设请求格式正确、服务正常，已登录的账号均处于启用状态。</p>
+<div class="lab" data-lab>
+<div class="switch" role="group" aria-label="选择场景"><button type="button" data-step="step-0">游客</button><button type="button" data-step="step-1">普通棋手</button><button type="button" data-step="step-2">管理员</button></div>
+<div data-panel class="scene" aria-live="polite"></div>
+<template id="step-0">
+<div class="spread"><samp class="route">GET /api/v1/admin/users</samp><span class="tag">401 · SESSION_REQUIRED</span></div>
+<div class="flow"><div><h3>1　current_user</h3><strong>找不到有效身份</strong><p>缺少有效登录会话。即使有游客 Cookie 也一样。</p></div><div><h3>2　require_admin</h3><strong>还没有执行</strong><p>依赖未满足，无法取得当前用户。</p></div><div><h3>3　list_accounts</h3><strong>不会执行</strong><p>不返回任何账号列表。</p></div></div>
+<p class="key">在身份检查这一步就停了。先判断会话是否有效，无需猜测用户角色。</p>
+<details><summary>看对应源码</summary><span class="path">backend/app/accounts.py · current_user() · 140–144</span><pre>writing = request.method != "GET"
+user = lookup(db, request.cookies.get(COOKIE), lock=writing)
+if user is None:
+    raise RequestError(401, "SESSION_REQUIRED", "请重新登录")</pre></details>
+</template>
+<template id="step-1">
+<div class="spread"><samp class="route">GET /api/v1/admin/users</samp><span class="tag">403 · ADMIN_REQUIRED</span></div>
+<div class="flow"><div><h3>1　current_user</h3><strong>识别出小林</strong><p>会话有效，能查看本人的 /me。</p></div><div><h3>2　require_admin</h3><strong>角色为 user</strong><p>小林没有管理权限，抛出 ADMIN_REQUIRED。</p></div><div><h3>3　list_accounts</h3><strong>不会执行</strong><p>接口没有把其他棋手的资料交给浏览器。</p></div></div>
+<p class="key">重新登录同一个普通账号也无济于事。这里缺的是管理权限。</p>
+<details><summary>看对应源码</summary><span class="path">backend/app/accounts.py · require_admin() · 153–155</span><pre>def require_admin(user: CurrentUser) -> None:
+    if user.role != "admin":
+        raise RequestError(403, "ADMIN_REQUIRED", "仅管理员可访问")</pre></details>
+</template>
+<template id="step-2">
+<div class="spread"><samp class="route">GET /api/v1/admin/users</samp><span class="tag">200 · OK</span></div>
+<div class="flow"><div><h3>1　current_user</h3><strong>有效登录</strong><p>从数据库中取出当前可用的账号。</p></div><div><h3>2　require_admin</h3><strong>角色为 admin</strong><p>身份和角色都符合要求。</p></div><div><h3>3　list_accounts</h3><strong>读取账号列表</strong><p>按页返回 items 和 next_cursor。</p></div></div>
+<p class="key">读装饰器时，可以把 Depends(require_admin) 念成“先通过管理员检查，才能执行下面的函数”。</p>
+<details><summary>看对应源码</summary><span class="path">backend/app/accounts.py · 150–168，节选</span><pre>CurrentUser = Annotated[User, Depends(current_user)]
+
+@router.get("/admin/users", dependencies=[Depends(require_admin)], summary="查看账号状态")
+def list_accounts(
+    db: Database, cursor: UUID | None = None, limit: Annotated[int, Query(ge=1, le=100)] = 20
+) -> AccountList:</pre></details>
+</template>
+</div>
+<details><summary>老师追问　“前端隐藏管理菜单，够了吗？”</summary>
+<p>前端 <code>AdminPage.vue</code> 对普通棋手显示“无权访问”，通常不会发出列表请求。服务端仍要对每次实际到达的请求检查权限。浏览器用例把这两件事分开验证。</p>
+<span class="path">frontend/e2e/accounts.spec.ts · 两条独立断言</span>
+<pre>await expect(page.getByRole('heading', { name: '无权访问' })).toBeVisible()
+expect((await page.request.get('/api/v1/admin/users')).status()).toBe(403)</pre>
+<p>第一行看页面，第二行看接口。只测第一行无法证明后端也拦住了请求。</p></details></section>
+<section class="practice" data-quiz>
+<div class="tag" data-progress></div>
+<div data-stage></div>
+<div role="status" aria-live="polite" class="feedback"></div>
+<template>
+<h3>小林的会话已经过期。他曾是管理员。请求管理列表会返回哪个状态码？</h3>
+<div class="choices"><button type="button" data-why="检查当前会话时，过去的身份不能代替有效记录。">200</button><button type="button" data-ok data-why="第一步就找不到有效会话，尚未执行角色检查。">401</button><button type="button" data-why="这里的角色检查要等 current_user 成功后才会执行。">403</button></div>
+</template>
+<template>
+<h3>小林作为普通棋手成功读取 /me，随后直接请求管理列表。会返回什么？</h3>
+<div class="choices"><button type="button" data-why="刚刚成功读取资料，假设会话仍有效。">401</button><button type="button" data-why="查看本人资料和管理其他账号需要的权限不同。">200</button><button type="button" data-ok data-why="current_user 通过，require_admin 因角色为 user 而拒绝。">403</button></div>
+</template>
+<template>
+<h3>小林退出时返回 403，响应体写着 CSRF_FAILED。应先核对什么？</h3>
+<div class="choices"><button type="button" data-ok data-why="写请求会核对 Origin 和 X-CSRF-Token。看到 403 还要读错误码。">来源与令牌</button><button type="button" data-why="退出不要求管理员角色。看 check_write() 的校验条件。">角色与权限</button><button type="button" data-why="个性化设置不参与写请求来源校验。">主题与偏好</button></div>
+</template>
+</section>
+<section class="recall"><h2>明天再答一次</h2><p>两个独立浏览器分别登录同一个普通账号。甲退出，乙先请求 <code>/me</code>，再请求 <code>/admin/users</code>。依次会得到什么？</p>
+<details><summary>说出两个状态码和原因，再看答案</summary><p>乙得到 200 和 403。甲退出只删除甲的会话，乙仍能读取本人资料。乙的账号角色仍是普通棋手，管理请求在第二步被拒绝。若甲改为成功修改密码，全部会话被撤销，乙对两个受保护接口的请求都会得到 401。</p></details></section>
+<section class="refs"><p>首选原文　<a href="https://fastapi.tiangolo.com/zh/tutorial/dependencies/">FastAPI 官方教程 · 依赖项</a>。读完后试着按执行顺序说出三个函数名。</p><p>继续查阅　<a href="https://www.rfc-editor.org/rfc/rfc9110.html#section-15.5.2">RFC 9110 · 401</a> · <a href="https://www.rfc-editor.org/rfc/rfc9110.html#section-15.5.4">403</a> · <a href="../backend/tests/test_accounts.py">后端用例</a> · <a href="../docs/week-2.md">项目验收记录</a></p>
+<p>如果还分不清路由守卫和接口鉴权，直接问我。也可以把一段口头回答发给我，请我扮演答辩老师追问。</p></section>
+<footer><span>VantChess　/　账号与权限</span><div class="row"><a href="../lessons/0001-session.html">01 会话</a><a href="../reference/account.html">答辩速查</a></div></footer>
+</main>
+</body>
+</html>

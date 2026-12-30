@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test'
 
 test('the gateway serves the live status, its schema and a manual refresh', async ({ page }) => {
   await page.goto('/')
+  await page.getByRole('link', { name: '服务状态' }).click()
   await expect(page.getByRole('heading', { name: '所有服务正常' })).toBeVisible()
   await expect(page.getByText('运行正常')).toHaveCount(3)
   const next = page.waitForResponse('**/api/v1/health')
@@ -22,7 +23,7 @@ test('narrow screens distinguish a cache outage from a lost API connection', asy
       details: { checks: { postgres: 'ok', redis: 'error' } },
     },
   }))
-  await page.goto('/')
+  await page.goto('/status')
   await expect(page.getByRole('heading', { name: '部分服务异常' })).toBeVisible()
   await expect(page.getByRole('listitem').filter({ hasText: 'Redis' })).toContainText('连接异常')
   await expect(page.getByText('运行正常')).toHaveCount(2)
