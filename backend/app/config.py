@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     postgres_port: int = 15432
     redis_host: str = "127.0.0.1"
     redis_port: int = 16379
+    guest_preview_limit: int = 10
 
     @property
     def database_url(self) -> URL:

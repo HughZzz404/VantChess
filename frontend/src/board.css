@@ -57,6 +57,11 @@
 .examples button { font-weight: 500; flex: 1; color: var(--muted); }
 .examples button[aria-pressed=true] { background: var(--soft); color: var(--green); font-weight: 600; }
 .guide { padding: 14px var(--pad) 20px; line-height: 1.65; }
+.record-info { padding: 0 var(--pad) 16px; line-height: 1.65; }
+.record-info strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fen-info { margin-top: 12px; font-size: 14px; }
+.fen-info summary { cursor: pointer; color: var(--green); }
+.fen-info code { display: block; overflow-wrap: anywhere; margin-top: 8px; user-select: all; }
 .move-heading, .move-row {
   display: grid; grid-template-columns: 20% 1fr 1fr; align-items: center;
   text-align: center; column-gap: 6px; padding-inline: 12px;

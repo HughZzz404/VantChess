@@ -1,12 +1,12 @@
 import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue'
 import { api } from './api/client'
-import { examples, type Position } from './replay'
+import { examples, startingPly, type Position } from './replay'
 import { errorText, useAccount } from './stores/account'
 
-export function useReplay() {
+export function useReplay(record?: Position[], start?: number) {
   const account = useAccount()
-  const nodes = shallowRef<Position[]>([])
-  const ply = ref(0)
+  const nodes = shallowRef<Position[]>(record ?? [])
+  const ply = ref(startingPly(nodes.value.length, start))
   const last = computed(() => nodes.value.length - 1)
   const atLimit = computed(() => ply.value >= 512)
   const current = computed(() => nodes.value[ply.value])
@@ -88,7 +88,7 @@ export function useReplay() {
   }
 
   function move(value: string) {
-    if (locked.value || playing.value || atLimit.value || !current.value || current.value.termination) return
+    if (record || locked.value || playing.value || atLimit.value || !current.value || current.value.termination) return
     error.value = ''
     const uci = value.trim().toLowerCase()
     if (!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(uci)) {
@@ -109,7 +109,7 @@ export function useReplay() {
 
   onMounted(() => {
     window.addEventListener('keydown', keyboard)
-    load(examples[0])
+    if (!record) load(examples[0])
   })
   onUnmounted(() => {
     window.removeEventListener('keydown', keyboard)

@@ -57,6 +57,8 @@ async function logout() {
         <img src="/knight.svg" alt="" width="36" height="36" />VantChess
       </RouterLink>
       <div class="actions">
+        <RouterLink v-if="account.user" to="/games" class="games-link">我的棋局</RouterLink>
+        <RouterLink v-else-if="route.path !== '/import'" to="/import" class="games-link">导入棋谱</RouterLink>
         <RouterLink v-if="route.path !== '/board'" to="/board" class="board-link">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <rect x="3" y="3" width="18" height="18" rx="2" />
@@ -64,7 +66,7 @@ async function logout() {
           </svg>
           棋盘
         </RouterLink>
-        <RouterLink v-if="route.path === '/status' || route.path === '/board'" :to="account.user ? '/account' : '/login'">
+        <RouterLink v-if="!['/account','/login','/register'].includes(route.path)" :to="account.user ? '/account' : '/login'">
           {{ account.user ? '个人中心' : '登录' }}
         </RouterLink>
         <RouterLink v-else to="/status" aria-label="服务状态" class="status-link">

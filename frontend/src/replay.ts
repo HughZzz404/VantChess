@@ -30,6 +30,11 @@ export const examples = [
   },
 ]
 
+export function startingPly(nodeCount: number, start?: number) {
+  if (start !== undefined && Number.isInteger(start) && start >= 0 && start < nodeCount) return start
+  return Math.max(0, nodeCount - 1)
+}
+
 export function squares(uci: string): [Key, Key] {
   return [uci.slice(0, 2) as Key, uci.slice(2, 4) as Key]
 }

@@ -4,6 +4,8 @@ Q39、Q41 确认了首版的 13 张核心业务表及报告选取规则。下文
 
 第 2 周另有一张基础设施表 `login_sessions`，为同一账号保留多个可独立撤销的登录会话。会话、口令和注册重试的存储规则见[数据库设计](./database-design.md)。
 
+第 4 周已创建 `games`、`game_players`、`moves` 和 `game_imports` 的导入字段，另有 `import_receipts` 记录重复确认的结果。预览仅短期保留在 Redis。已确认的导入及主线从 PostgreSQL 读取。
+
 ## 核心业务表
 
 | 模块 | 表 | 内容与关联 |

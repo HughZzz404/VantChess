@@ -1,6 +1,6 @@
 # VantChess 本地开发
 
-第 3 周已提供[练习棋盘与回放](http://127.0.0.1:8080/board)，保留登录、注册、个人中心、会话校验与只读账号管理。入口页按会话状态跳转，服务状态页保留在 `/status`。对弈、棋谱导入、Celery 和 Stockfish 的排期见[开发计划](./development-plan.md)。
+第 4 周已提供[导入棋谱](http://127.0.0.1:8080/import)和[我的棋局](http://127.0.0.1:8080/games)，保留[练习棋盘与回放](http://127.0.0.1:8080/board)、账号和偏好设置。游客可临时校验或回放，保存和导出需登录。下一阶段见[开发计划](./development-plan.md)。
 
 ## 一次启动全部服务
 
@@ -89,7 +89,27 @@ npm.cmd run build
 npm.cmd run test:e2e
 ```
 
-默认浏览器测试检查服务状态和临时练习棋盘。账号测试会创建随机用户，使用下面的隔离环境运行。接口字段见[HTTP 约定](./api-design.md)，结果见[第 1 周](./week-1.md)、[第 2 周](./week-2.md)和[第 3 周](./week-3.md)。
+默认浏览器测试检查服务状态、练习棋盘和游客导入预览。账号和保存测试会写入数据，仅在隔离环境启用。接口字段见[HTTP 约定](./api-design.md)。
+
+## 第 4 周隔离验收
+
+按下方第 2 周流程启动独立 Compose 项目并运行全量测试。更新后端环境需要先在 `backend` 执行 `uv sync --locked --python 3.11 --no-python-downloads`，以加载上传依赖。迁移版本为 `0003_imports`。不在常规数据库执行降级。游客预览限额由 `GUEST_PREVIEW_LIMIT` 设置，默认每会话每小时 10 次。Redis 批次有效期为 30 分钟。
+
+网关健康后，如仅复验第 4 周功能，从仓库根目录执行以下命令。双入口回归在下方 Vite 启动步骤中说明，截图位于各自的 `--output` 目录。预期结果和手工步骤见[验收记录](./week-4.md)。
+
+```powershell
+Set-Location backend
+$env:VANTCHESS_INTEGRATION = "1"
+uv run --locked pytest -q tests/test_imports.py tests/test_notation.py tests/test_migrations.py
+Remove-Item Env:VANTCHESS_INTEGRATION
+Set-Location ../frontend
+npm.cmd test -- src/api/games.test.ts
+$env:E2E_BASE_URL = "http://127.0.0.1:18080"
+$env:E2E_ACCOUNTS = "1"
+npm.cmd run test:e2e -- imports.spec.ts --output=test-results/18080
+Remove-Item Env:E2E_ACCOUNTS, Env:E2E_BASE_URL
+Set-Location ..
+```
 
 ## 第 3 周隔离验收
 

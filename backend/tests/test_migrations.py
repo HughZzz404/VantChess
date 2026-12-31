@@ -22,6 +22,7 @@ pytestmark = [
 def test_empty_database_round_trip_and_readiness(empty_database):
     config = Config(BACKEND_ROOT / "alembic.ini")
     tables = {"users", "user_preferences", "login_sessions"}
+    tables.update({"games", "game_players", "moves", "game_imports", "import_receipts"})
     assert not inspect(empty_database).get_table_names()
     command.upgrade(config, "head")
     assert tables <= set(inspect(empty_database).get_table_names())

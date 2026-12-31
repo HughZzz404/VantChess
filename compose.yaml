@@ -13,6 +13,7 @@ x-backend: &backend
     POSTGRES_PORT: "5432"
     REDIS_HOST: redis
     REDIS_PORT: "6379"
+    GUEST_PREVIEW_LIMIT: ${GUEST_PREVIEW_LIMIT:-10}
 
 services:
   postgres:

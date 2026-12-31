@@ -37,7 +37,7 @@ Redis 故障时的 503 示例
 
 浏览器先请求 `GET /session`，保留 Cookie，并将响应字段 `csrf_token` 写入后续写请求的 `X-CSRF-Token` 请求头。服务端要求 `Origin` 与入口的协议、主机和端口一致。令牌或来源错误返回 403 和 `CSRF_FAILED`。登录后使用新的令牌，退出和改密后重新初始化。账号响应使用 `Cache-Control: no-store`。
 
-Cookie 名为 `vc_session`，设置 HttpOnly、SameSite=Lax、Path=/，HTTPS 下加 Secure。游客 Cookie 仅用于写请求校验和区分注册重试。登录时生成新的随机值，服务端只保存摘要，固定有效期为 7 天。每次访问个人或管理资源时检查账号状态。资料字段为 `id`、`username`、`display_name`、`role`。
+Cookie 名为 `vc_session`，设置 HttpOnly、SameSite=Lax、Path=/，HTTPS 下加 Secure。游客 Cookie 用于写请求校验、区分注册重试、隔离临时预览及计数。登录时生成新的随机值，服务端只保存摘要，固定有效期为 7 天。每次访问个人或管理资源时检查账号状态。资料字段为 `id`、`username`、`display_name`、`role`。
 
 | 方法与路径 | 输入及权限 | 成功结果 |
 | --- | --- | --- |
@@ -75,14 +75,39 @@ Cookie 名为 `vc_session`，设置 HttpOnly、SameSite=Lax、Path=/，HTTPS 下
 | PUT `/rooms/{id}/ready` | 本人准备标记 | 双方准备后返回同一 game_id，等待方再次查询即可进入 |
 | DELETE `/rooms/{id}/seat` | 开局前的成员 | 释放席位或结束空房间，开局后按对局规则处理 |
 
-## 棋谱与分析
+## 第 4 周棋谱管理
 
 | 方法与路径 | 输入及权限 | 成功结果 |
 | --- | --- | --- |
-| POST `/imports/preview` | PGN 文本或 multipart 文件，允许游客 | 临时 batch_id，逐盘返回序号、双方、结果、重复提示和出错位置 |
-| POST `/imports/{batch_id}/confirm` | 登录，选择有效序号及各盘 white、black、study 归属 | 每盘的 game_id 或跳过原因，不静默覆盖既有记录 |
-| GET `/games`、GET `/games/{id}` | 本人可见棋谱 | 列表或起始局面、双方、主线、结果及有效报告入口 |
-| GET `/games/{id}/pgn` | 可见的已结束或导入棋局 | 标准主线 PGN 文件，保留结果未知标记 |
+| POST `/imports/preview` | 游客或已登录。JSON 的 `pgn`、`initial_fen` 至少一项，或 multipart 的 `file` 及可选 `initial_fen` | 200，`batch_id` 和 `items`，可在 30 分钟内确认或临时回放 |
+| GET `/imports/{batch_id}/{number}` | 当前预览会话，盘号从 1 开始 | 200，只读回放节点数组。过期、无效盘、跨会话或已撤销的登录预览返回 404 |
+| POST `/imports/{batch_id}/confirm` | 登录，必传 1–128 字符的 `Idempotency-Key`，逐盘提交归属 | 201，`items` 逐项返回 `number`、`status` 和 `game_id`。新保存为 saved，重复为 duplicate 并指向已有记录，无效为 invalid 且 ID 为空 |
+| GET `/games` | 本人，可传 `side`、`result`、`time_control`、`source`、`from`、`to`、`cursor`、`limit` | 200，按导入时间倒序。默认 20 盘，最多 100 盘。日期范围含首尾，按对弈日期过滤，日期未知时不进入限定日期的列表 |
+| GET `/games/{id}` | 本人 | 200，棋手、赛事、赛果、归属、`counts_for_record`、`initial_fen` 和 `positions`。有效报告入口目前为空 |
+| GET `/games/{id}/pgn` | 本人 | 200，UTF-8 的 `application/x-chess-pgn` 文件。详情、游标和导出对他人的棋局均返回 404 |
+
+预览和确认都需要同源和 `X-CSRF-Token`。登录会切换会话，登录前的游客预览需要重新校验。自定义起点的预览请求如下。
+
+```json
+{"initial_fen":"4k3/8/8/8/8/8/4P3/4K3 b - - 0 17","pgn":"17... Kd7 18. e4 *"}
+```
+
+- 每盘返回 `number`、`event`、`white`、`black`、`result`、`initial_fen` 和主线 UCI 数组 `moves`。状态为 ready、duplicate 或 invalid。重复项含批内首盘号 `duplicate_of` 或本人的已有 `game_id`。无效项含 `error.line`（原文行号）、可空的 `error.ply`（单步）及 `error.message`，两种位置均从 1 开始。
+- 文件和文本采用 UTF-8，棋谱上限 512 KiB，每次最多 50 盘，每盘最多 512 步。超出大小返回 413，空内容、编码或批量数量错误返回 422。游客每会话每小时默认可校验 10 次，超限返回 429。
+- 回放节点沿用练习接口的位置字段，首项是起点，`legal_moves` 为空。只读回放保留外部主线，不套用练习自动判和。最终赛果读取棋谱顶层 `result`，未知为 `*`。
+
+确认请求示例
+
+```json
+{"items":[{"number":1,"side":"black"},{"number":4,"side":"study"}]}
+```
+
+盘号不得重复或越界，归属为 white、black、study。同一用户使用相同幂等键和相同批次、参数重试，返回首次回执。同键不同参数返回 409。确认时重新查重，不会覆盖已有归属。
+
+## 后续分析接口
+
+| 方法与路径 | 输入及权限 | 成功结果 |
+| --- | --- | --- |
 | POST `/games/{id}/analyses` | 有权限且非平台进行中棋局，mode 为 quick 或 deep | 202 返回 task_id，已有同配置结果时 200 返回 analysis_id |
 | POST `/guest/analyses` | 临时批次及盘序号，游客限次 | 只绑定当前临时会话的任务 |
 | GET `/tasks/{id}`、POST `/tasks/{id}/cancel` | 有访问权限的请求者 | 状态、已处理步数、总步数、失败原因或结果入口；终态不可重复取消 |

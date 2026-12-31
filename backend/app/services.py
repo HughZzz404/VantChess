@@ -32,6 +32,7 @@ async def lifespan(app: FastAPI):
     )
     app.state.db = db
     app.state.cache = cache
+    app.state.guest_preview_limit = config.guest_preview_limit
     try:
         yield
     finally:

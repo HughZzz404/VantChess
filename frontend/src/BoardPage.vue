@@ -1,17 +1,22 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import { pgnUrl, players, results, sides as attribution, type Review } from './api/games'
 import ChessBoard from './ChessBoard.vue'
 import { examples, gameResult, moveRows } from './replay'
 import { useReplay } from './useReplay'
 import './board.css'
 
+const props = defineProps<{ review?: Review, start?: number }>()
+defineEmits<{ back: [] }>()
 const {
   nodes, current, ply, last, atLimit, playing, flipped, input, example, locked, busy, error,
   promotion, confirmation, pause, jump, togglePlayback, load, move,
-} = useReplay()
+} = useReplay(props.review?.positions, props.start)
 const sides = { white: '白方', black: '黑方' }
 const rows = computed(() => moveRows(nodes.value))
-const result = computed(() => current.value && gameResult(current.value))
+const result = computed(() => props.review
+  ? (ply.value === last.value ? results[props.review.result] : '')
+  : current.value && gameResult(current.value))
 const choices = { q: '后', r: '车', b: '象', n: '马' }
 const dialog = ref<HTMLDialogElement>()
 const list = ref<HTMLElement>()
@@ -32,7 +37,7 @@ function choose(piece?: string) {
 }
 
 // Keep long scores in view without scrolling the board off a phone screen.
-watch([ply, nodes], () => {
+function showSelected() {
   const box = list.value
   if (!box) return
   const selected = box.querySelector<HTMLElement>('[aria-current="step"]')
@@ -41,12 +46,14 @@ watch([ply, nodes], () => {
   else if (selected.offsetTop + selected.offsetHeight > box.scrollTop + box.clientHeight) {
     box.scrollTop = selected.offsetTop + selected.offsetHeight - box.clientHeight
   }
-}, { flush: 'post' })
+}
+watch([ply, nodes], showSelected, { flush: 'post' })
+onMounted(showSelected)
 </script>
 
 <template>
   <main v-if="current" class="practice">
-    <section class="board-column" aria-label="练习棋盘">
+    <section class="board-column" :aria-label="review ? '回放棋盘' : '练习棋盘'">
       <div v-for="(label, side) in sides" :key="side" class="player"
         :class="{ far: side === (flipped ? 'white' : 'black') }">
         <span class="side-token" :class="side"></span>{{ label }}
@@ -64,7 +71,7 @@ watch([ply, nodes], () => {
           <b v-if="current.san">{{ current.san }}</b>{{ result || `第 ${ply} / ${last} 步` }}
         </span>
       </div>
-      <ChessBoard :position="current" :flipped="flipped" :locked="locked || playing || atLimit"
+      <ChessBoard :position="current" :flipped="flipped" :locked="!!review || locked || playing || atLimit"
         @move="move" @hint="hint = $event" />
       <div class="transport" role="group" aria-label="回放控制">
         <button aria-label="回到起点" title="回到起点 (Home)" :disabled="locked || !ply" @click="jump(0)">
@@ -92,15 +99,22 @@ watch([ply, nodes], () => {
     <section class="scoresheet" aria-labelledby="replay-title">
       <div class="score-head">
         <h1 id="replay-title">棋局回放</h1>
-        <button class="new-line" :disabled="locked" @click="load()">
+        <a v-if="review?.id" class="accent" :href="pgnUrl(review.id)" download>导出 PGN</a>
+        <button v-else-if="review" class="new-line" @click="$emit('back')">返回预览</button>
+        <button v-else class="new-line" :disabled="locked" @click="load()">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>新棋局
         </button>
       </div>
-      <div class="examples" role="group" aria-label="特殊着法示例">
+      <div v-if="review" class="record-info">
+        <strong :title="players(review)">{{ players(review) }}</strong>
+        <p>{{ review.side ? attribution[review.side] : '临时预览' }} · {{ results[review.result] }} ({{ review.result }})</p>
+        <p v-if="review.id">{{ review.counts_for_record ? '计入本人战绩' : '不计入战绩' }}</p>
+      </div>
+      <div v-else class="examples" role="group" aria-label="特殊着法示例">
         <button v-for="sample in examples" :key="sample.name" :aria-pressed="sample === example"
           :disabled="locked" @click="load(sample)">{{ sample.name }}</button>
       </div>
-      <p class="guide">{{ example?.hint ?? '点击起止格或拖动棋子。练习仅保留在当前页面。' }}</p>
+      <p v-if="!review" class="guide">{{ example?.hint ?? '点击起止格或拖动棋子。练习仅保留在当前页面。' }}</p>
       <div class="move-heading">
         <span>回合</span><span>白方</span><span>黑方</span>
       </div>
@@ -115,20 +129,25 @@ watch([ply, nodes], () => {
         </div>
         <div v-if="!last" class="empty-score">
           <img src="/knight.svg" alt="" width="48" height="48" />
-          <strong>白方先行</strong>
-          <p>走出第一步后，这里将显示着法。</p>
+          <strong>{{ sides[current.turn] }}先行</strong>
+          <p>{{ review ? '仅有起始局面，没有着法。' : '走出第一步后，这里将显示着法。' }}</p>
         </div>
       </div>
       <div class="move-entry">
         <p role="status" aria-atomic="true">
           <template v-if="busy">正在校验着法…</template>
-          <template v-else-if="result">{{ result }} · {{ current.result }}</template>
+          <template v-else-if="review && result && review.result !== '*'">{{ result }} · {{ review.result }}</template>
+          <template v-else-if="!review && result">{{ result }} · {{ current.result }}</template>
           <template v-else>
             <strong>{{ current.san ?? '起始局面' }}</strong>
             {{ current.check ? '将军，' : ' · ' }}轮到{{ sides[current.turn] }}行棋
           </template>
         </p>
-        <p v-if="atLimit && !result">已达单盘练习上限（512 步），请开始新棋局</p>
+        <details v-if="review" class="fen-info">
+          <summary>当前局面 FEN</summary>
+          <code>{{ current.fen }}</code>
+        </details>
+        <p v-else-if="atLimit && !result">已达单盘练习上限（512 步），请开始新棋局</p>
         <form v-else-if="!result" @submit.prevent="move(input)">
           <input v-model="input" autocomplete="off" autocapitalize="off" spellcheck="false"
             :readonly="locked || playing" aria-label="输入着法坐标" placeholder="输入坐标，如 e2e4"

@@ -45,6 +45,7 @@ flowchart LR
 
 - 前端锁定 [@lichess-org/chessground 10.1.1](../frontend/package-lock.json)，使用随包的棋盘样式与 Cburnett 棋子。Lichess Team 在 [Chessground 许可说明](https://github.com/lichess-org/chessground#license)中列出组合程序的许可与源码提供要求。向用户交付网页前端时提供对应源码和许可文件。
 - 后端锁定 [python-chess 1.999 与 chess 1.11.2](../backend/uv.lock)。Niklas Fiekas 的 [python-chess](https://github.com/niklasf/python-chess#license) 使用 GPL-3.0 或后续版本。交付包含该依赖的后端时保留相关许可信息。
+- 文件上传使用 [python-multipart 0.0.37](../backend/uv.lock)，随包许可为 Apache-2.0，分发时保留其许可与声明。
 - 分发 [Stockfish](https://github.com/official-stockfish/Stockfish#terms-of-use) 二进制或含引擎的镜像时，附上许可证和可构建该版本的完整对应源码或符合许可要求的获取途径。
 - 论文、个人棋谱、数据库备份和部署密钥与程序源码分开管理。
 
@@ -55,6 +56,7 @@ flowchart LR
 | 账号、权限、偏好、房间、棋谱、分析报告、训练记录 | 持久保存 | 无需依赖缓存读取原始记录 |
 | 进行中的棋局与棋钟 | 保存当前局面、主线、版本、行棋方、双方余时和本次计时起点 | 缓存最新已提交状态 |
 | 在线状态、请求频率限制 | 不承担实时计数 | 维护短期状态 |
+| 导入预览 | 仅确认时写入选中棋谱和幂等回执 | 按会话及当前身份隔离 30 分钟的批次，缓存失效后需重新预览 |
 | 分析任务 | 保存任务配置、状态、进度与结果关联 | 传递待执行任务 |
 
 Redis 重启后，服务端从已提交数据恢复对弈，根据计时起点重算行棋方余时。恢复期间不得把缓存缺失当作棋手主动离开。核对数据库中未完成的分析任务，重新调度丢失的任务，避免重复生成报告。
