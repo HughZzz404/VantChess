@@ -20,6 +20,7 @@ const router = createRouter({
     { path: '/', redirect: '/account' },
     { path: '/login', component: AuthPage, meta: { title: '登录' } },
     { path: '/register', component: AuthPage, meta: { title: '注册' } },
+    { path: '/board', component: () => import('./BoardPage.vue'), meta: { title: '棋局回放' } },
     { path: '/account', component: AccountPage, meta: { title: '个人中心', private: true } },
     { path: '/admin', component: AdminPage, meta: { title: '管理后台', private: true } },
     { path: '/status', component: StatusPage, meta: { title: '服务状态' } },

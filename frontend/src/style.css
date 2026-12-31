@@ -112,6 +112,7 @@ button:disabled { cursor: default; opacity: .55; }
 button:not(:disabled):active { opacity: .8; }
 .actions, .icon, .primary, .switch-auth { display: flex; align-items: center; justify-content: center; }
 .actions { color: var(--muted); gap: 16px; }
+.board-link { color: var(--green); justify-content: center; min-width: 44px; }
 .icon { width: 44px; height: 44px; border-radius: 10px; color: var(--muted); }
 .icon svg { width: 21px; height: 21px; }
 .icon:hover, .link-button:hover { color: var(--green); }
@@ -193,6 +194,7 @@ form [role], .center { margin-top: 16px; line-height: 1.6; }
 }
 @media (max-width: 600px) {
   .actions { gap: 6px; }
+  .board-link svg { display: none; }
   .status-link { width: 44px; justify-content: center; }
   .status-link span { display: none; }
   .brand { gap: 4px; font-size: 19px; }

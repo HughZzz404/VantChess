@@ -1,6 +1,6 @@
 # VantChess 本地开发
 
-第 2 周已提供登录、注册、个人中心、会话校验与只读账号管理。入口页按会话状态跳转，服务状态页保留在 `/status`。对弈、棋谱导入、Celery 和 Stockfish 的排期见[开发计划](./development-plan.md)。
+第 3 周已提供[练习棋盘与回放](http://127.0.0.1:8080/board)，保留登录、注册、个人中心、会话校验与只读账号管理。入口页按会话状态跳转，服务状态页保留在 `/status`。对弈、棋谱导入、Celery 和 Stockfish 的排期见[开发计划](./development-plan.md)。
 
 ## 一次启动全部服务
 
@@ -89,7 +89,21 @@ npm.cmd run build
 npm.cmd run test:e2e
 ```
 
-默认浏览器测试只检查服务状态。账号测试会创建随机用户，使用下面的隔离环境运行。接口字段见[HTTP 约定](./api-design.md)，结果见[第 1 周](./week-1.md)和[第 2 周](./week-2.md)。
+默认浏览器测试检查服务状态和临时练习棋盘。账号测试会创建随机用户，使用下面的隔离环境运行。接口字段见[HTTP 约定](./api-design.md)，结果见[第 1 周](./week-1.md)、[第 2 周](./week-2.md)和[第 3 周](./week-3.md)。
+
+## 第 3 周隔离验收
+
+使用下方第 2 周隔离流程及完整命令，先在 `backend` 运行 `uv sync --locked --python 3.11 --no-python-downloads`，在 `frontend` 运行 `npm.cmd ci` 更新依赖。网关健康后再开始测试，Vite 验收代理也需要这个网关。分别运行两个入口时，可在测试命令后追加 `-- --output=test-results/18080` 或 `-- --output=test-results/18173` 留存各自截图。只复验棋盘可使用以下命令。
+
+```powershell
+# backend
+uv run --locked pytest -q tests/test_board.py
+# frontend，隔离网关已启动
+npm.cmd test -- src/replay.test.ts
+$env:E2E_BASE_URL = "http://127.0.0.1:18080"
+npm.cmd run test:e2e -- board.spec.ts
+Remove-Item Env:E2E_BASE_URL
+```
 
 ## 第 2 周隔离验收
 

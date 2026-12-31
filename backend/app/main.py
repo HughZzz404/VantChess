@@ -11,6 +11,7 @@ from starlette.exceptions import HTTPException
 from starlette.responses import JSONResponse
 
 from app.accounts import router as accounts
+from app.board import router as board
 from app.errors import ApiError, error_response, http_error, internal_error, validation_error
 from app.services import lifespan
 from app.session_socket import session_socket
@@ -87,6 +88,7 @@ def create_app() -> FastAPI:
     application.add_exception_handler(Exception, internal_error)
     application.include_router(router)
     application.include_router(accounts, prefix=PREFIX)
+    application.include_router(board, prefix=PREFIX)
     application.add_api_websocket_route("/ws/v1/session", session_socket)
     return application
 

@@ -110,6 +110,6 @@ export const useAccount = defineStore('account', () => {
 
   return {
     user, settings, theme, notice, unavailable, saving, restore, signIn, signOut, clear,
-    rename, updatePassword, toggleTheme, savePreferences,
+    rename, updatePassword, toggleTheme, savePreferences, writeHeaders: headers,
   }
 })

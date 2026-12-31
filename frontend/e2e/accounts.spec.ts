@@ -79,6 +79,12 @@ test('keyboard validation, touch, rotation and both themes fit the device matrix
     await page.getByRole('switch', { name: '默认翻转棋盘' }).focus()
     await page.keyboard.press('Space')
     await expect(page.getByRole('switch', { name: '默认翻转棋盘' })).toBeChecked()
+    await page.getByRole('link', { name: '棋盘' }).tap()
+    await expect(page.locator('.orientation-black')).toBeVisible()
+    await page.getByRole('button', { name: '翻转棋盘' }).tap()
+    await expect(page.locator('.orientation-white')).toBeVisible()
+    await page.reload()
+    await expect(page.locator('.orientation-black')).toBeVisible()
   } finally {
     await page.close()
   }

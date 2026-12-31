@@ -52,6 +52,19 @@ Cookie 名为 `vc_session`，设置 HttpOnly、SameSite=Lax、Path=/，HTTPS 下
 
 用户名去除首尾空白后为 2–32 个字母、数字、下划线或短横线，支持中文，登录和查重按数据库小写比较。显示名去除首尾空白后为 1–32 个字符，排除控制字符等 Unicode C 类字符。密码保留空格，长度 8–128 个字符。注册可附 `Idempotency-Key`（1–128 个字符），同一游客在账号首次登录前以相同键及相同参数重试返回原资料。键冲突、用户名被占用或已登录时注册均返回 409。
 
+## 第 3 周棋盘与回放
+
+`POST /board/replay` 向游客和登录用户开放。先通过 `GET /session` 取得 Cookie 和令牌，要求同源和 `X-CSRF-Token`。仅计算本次请求的练习主线，不创建房间、更新棋局或保存历史。相同输入可安全重试。
+
+```json
+{"moves":["e2e4","a7a6","e4e5","d7d5","e5d6"]}
+```
+
+- `moves` 必填，按顺序提交 0–512 个标准 UCI 着法。短易位用 `e1g1`，升变带 `q/r/b/n`。可选 `initial_fen` 为六字段标准 FEN，默认标准开局。服务端检查格式和局面有效性，无法从起始 FEN 推断更早的重复历史。
+- 200 返回有序数组，长度为着法数加一。每个节点包含 `ply`、`fen`、`turn`（white 或 black）、`check`、`uci`、`san`、`legal_moves`、`result`、`termination`。第 0 项为起点，着法两字段为 null。后续节点为落子后局面，上例第 5 步为 `exd6`，轮黑方。FEN 保留兵走两格后的目标格，重复判定仅考虑合法的吃过路兵机会。
+- 未结束时结果为 `*`、原因为 null。终局结果为 `1-0`、`0-1` 或 `1/2-1/2`，原因为 `checkmate`、`stalemate`、`insufficient_material`、`threefold` 或 `fifty_moves`，可走列表为空。
+- 403 表示来源或令牌错误。422 包括参数错误、起点错误 `INVALID_FEN`，以及 `NOT_YOUR_TURN`、`ILLEGAL_MOVE`、`GAME_ENDED`。后三者以 `details.ply` 标记第一步被拒的着法，从 1 起算。错误响应不回显整条主线。
+
 ## 后续房间接口
 
 | 方法与路径 | 输入及权限 | 成功结果 |

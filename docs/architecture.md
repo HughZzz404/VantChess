@@ -30,6 +30,8 @@ flowchart LR
 | 数据与后台任务 | PostgreSQL、SQLAlchemy、Alembic，Redis 承担缓存和队列职责，Celery 执行任务 |
 | 测试 | Pytest 验证规则和接口，Vitest 验证前端逻辑，Playwright 验证双人对弈和复盘流程 |
 
+第 3 周的[棋盘接口](./api-design.md#第-3-周棋盘与回放)是无状态校验。Vue 页内保留主线和单步索引，FastAPI 通过 python-chess 逐步推演。练习不依赖棋局表和对弈 WebSocket。下述持久化、时钟、房间与重连约束用于后续平台对局。
+
 ### 本地部署与故障边界
 
 1. Compose 管理 PostgreSQL、Redis、FastAPI、Celery 工作进程和 Nginx。前端构建产物由 Nginx 提供，业务服务与工作进程共用后端依赖版本，Stockfish 放在负责分析的运行环境中。
@@ -41,8 +43,8 @@ flowchart LR
 
 按[许可决策](./adr/0005-gpl-distribution.md)，自主开发的程序采用 GPL-3.0。开发阶段可保持私有仓库。交付时按实际提供的组件核对源码、许可证、版本和构建说明。
 
-- [Chessground](https://github.com/lichess-org/chessground#license) 的维护者明确说明网站组合程序的许可及源码提供要求。向用户交付网页前端时提供对应源码和许可文件。
-- [python-chess](https://github.com/niklasf/python-chess#license) 使用 GPL-3.0 或后续版本。交付包含该依赖的后端时保留相关许可信息。
+- 前端锁定 [@lichess-org/chessground 10.1.1](../frontend/package-lock.json)，使用随包的棋盘样式与 Cburnett 棋子。Lichess Team 在 [Chessground 许可说明](https://github.com/lichess-org/chessground#license)中列出组合程序的许可与源码提供要求。向用户交付网页前端时提供对应源码和许可文件。
+- 后端锁定 [python-chess 1.999 与 chess 1.11.2](../backend/uv.lock)。Niklas Fiekas 的 [python-chess](https://github.com/niklasf/python-chess#license) 使用 GPL-3.0 或后续版本。交付包含该依赖的后端时保留相关许可信息。
 - 分发 [Stockfish](https://github.com/official-stockfish/Stockfish#terms-of-use) 二进制或含引擎的镜像时，附上许可证和可构建该版本的完整对应源码或符合许可要求的获取途径。
 - 论文、个人棋谱、数据库备份和部署密钥与程序源码分开管理。
 

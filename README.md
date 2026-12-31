@@ -6,7 +6,7 @@
 
 Design and Implementation of a Web-Based Online Chess Platform and Intelligent Game Analysis System
 
-> 🚧 开发中 · 第 2 周账号与权限已验收。已开放注册登录、个人中心、账号偏好、管理列表与服务状态。在线对弈和智能分析仍在规划中。
+> 🚧 开发中 · 第 3 周棋盘、棋规验证与棋局回放已验收。可直接打开[本地练习棋盘](http://127.0.0.1:8080/board)，游客无需注册。棋谱管理、在线对弈和智能分析按计划推进。
 
 [快速启动](#快速启动) · [功能规划](#功能规划) · [技术架构](#技术架构) · [开发进度](#开发进度) · [项目文档](#项目文档)
 
@@ -31,7 +31,9 @@ VantChess 面向初中级国际象棋爱好者，也兼顾初学者。项目以�
 
 ## 界面设计
 
-![VantChess 登录页实测](docs/week-2/login-1440.png)
+![VantChess 王车易位回放实测](docs/week-3/board-dark-1440.png)
+
+[翻转棋盘 · 手机浅色](docs/week-3/board-light-360.png) · [升变选择](docs/week-3/promotion-390.png) · [登录页](docs/week-2/login-1440.png)
 
 [个人中心 · 桌面深色](docs/week-2/account-dark-1440.png) · [个人中心 · 手机浅色](docs/week-2/account-light-360.png)
 
@@ -53,11 +55,11 @@ VantChess 面向初中级国际象棋爱好者，也兼顾初学者。项目以�
 
 | 层级 | 技术选型 |
 | --- | --- |
-| 前端 | Vue 3、TypeScript、Vite、Element Plus、Pinia、Axios |
-| 后端 | Python 3.11、FastAPI、SQLAlchemy、Alembic |
+| 前端 | Vue 3、TypeScript、Vite、Element Plus、Pinia、Axios、Chessground |
+| 后端 | Python 3.11、FastAPI、SQLAlchemy、Alembic、python-chess |
 | 数据与缓存 | PostgreSQL 15、Redis 7.4 |
 | 容器与网关 | Docker Compose、Nginx |
-| 规划中的对弈与分析 | Chessground、WebSocket、Celery、Stockfish、ECharts |
+| 规划中的对弈与分析 | WebSocket、Celery、Stockfish、ECharts |
 | 测试 | Pytest、Vitest、Playwright、Ruff |
 
 当前架构与未来规划分别列出。详见[系统架构](docs/architecture.md)与[数据库设计](docs/database-design.md)。
@@ -76,6 +78,7 @@ docker compose ps --all
 
 | 本地入口 | 地址 |
 | --- | --- |
+| 棋盘练习与回放 | [http://127.0.0.1:8080/board](http://127.0.0.1:8080/board) |
 | 登录与个人中心 | [http://127.0.0.1:8080/](http://127.0.0.1:8080/) |
 | 注册 | [http://127.0.0.1:8080/register](http://127.0.0.1:8080/register) |
 | VantChess 服务状态 | [http://127.0.0.1:8080/status](http://127.0.0.1:8080/status) |
@@ -108,11 +111,16 @@ XChess/
 
 - [x] 第 1 周：前后端骨架、容器部署、数据库迁移、健康检查与测试框架
 - [x] 第 2 周：用户与权限、服务端会话、个人资料、偏好和双主题
-- [ ] 第 3–4 周：棋盘规则、回放、PGN/FEN 棋谱管理
+- [x] 第 3 周：交互棋盘、服务端棋规验证、着法列表与回放
+- [ ] 第 4 周：PGN/FEN 棋谱管理
 - [ ] 第 5–6 周：实时对弈、棋钟、断线重连及终局
 - [ ] 第 7–10 周：Stockfish、异步分析、着法质量评价及可视化复盘
 - [ ] 第 11–12 周：个人数据中心、训练建议、错题本及管理功能
 - [ ] 第 13–14 周：集成回归、性能与算法实验、论文及答辩
+
+### 第 3 周验收结果（2026-12-31）
+
+王车易位、吃过路兵、兵升变均可逐步回放，翻转后行棋方与当前步保持不变。支持点击、拖动、坐标输入与键盘导航。练习局仅在当前页面保留。Pytest 37 项、Vitest 9 项通过，Playwright 同一组 12 项在 Vite 和 Nginx 入口均通过。详见[第 3 周验收记录](docs/week-3.md)。
 
 ### 第 2 周验收结果（2026-12-30）
 
@@ -147,7 +155,7 @@ XChess/
 | 接口与对弈 | [HTTP API](docs/api-design.md) · [WebSocket 协议](docs/websocket-protocol.md) · [棋规](docs/game-rules.md) |
 | 智能分析 | [分析设计](docs/analysis-design.md) · [算法实验](docs/algorithm-design.md) · [个人复盘](docs/player-review.md) |
 | 界面 | [UI 规范](docs/ui-design.md) · [设计预览](docs/palette-preview.html) |
-| 验收与论文 | [测试计划](docs/test-plan.md) · [验收方案](docs/acceptance.md) · [第 1 周验收](docs/week-1.md) · [第 2 周验收](docs/week-2.md) · [论文大纲](docs/thesis-outline.md) |
+| 验收与论文 | [测试计划](docs/test-plan.md) · [验收方案](docs/acceptance.md) · [第 1 周验收](docs/week-1.md) · [第 2 周验收](docs/week-2.md) · [第 3 周验收](docs/week-3.md) · [论文大纲](docs/thesis-outline.md) |
 | 开发约定 | [领域术语](CONTEXT.md) · [架构决策 ADR](docs/adr/) · [仓库工作指引](AGENTS.md) |
 
 ## 许可
