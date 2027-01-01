@@ -4,35 +4,42 @@
 
 `/ws/v1/session` 使用与 HTTP 相同的 Cookie、有效期和账号状态校验，同时检查同源。无效身份或来源在升级前拒绝。握手成功发送 `{"type":"session.active"}`。连接只接收服务端通知，客户端发送业务消息会被关闭。服务端每 3 秒复核一次会话，退出、改密、停用或过期后关闭连接，关闭码 4401。个人接口每次请求都独立鉴权，无需等待连接关闭。
 
-## 对弈入口（后续阶段）
+## 对弈入口（第 5 周）
 
 入口为 `/ws/v1/games/{game_id}`。房间创建、加入、准备和报告查询走 [HTTP](./api-design.md)。连接升级时校验来源、同域会话及棋手席位，行棋方身份由服务端确定。只有本局两名棋手可接收对局数据。
+
+已实现 `move`、`sync`、`ping`、盘面终局、超时通知和赛后再战。首个事件为 `snapshot`，起始版本 0。每次请求、收到更新及空闲约 3 秒后均复核会话。无效会话和无权访问在升级前拒绝。已连接会话被撤销后以 4401 关闭。仅接受最多 2048 字符的 JSON 文本，格式错误返回 `INVALID_MESSAGE`，二进制或超长消息关闭连接。
 
 ## 消息与版本
 
 首版使用 UTF-8 JSON 文本。客户端修改状态的命令携带唯一 `id`、`type`、`expected_version` 和 `data`。服务端发送 `type`、当前 `version`、服务器时间 `server_ms`、`data`，直接应答以 `reply_to` 关联原消息。时间均用毫秒，`server_ms` 为 Unix 时间。
 
-下例展示 10+5 对局中白方第一步耗时 1.8 秒。示例版本表示服务端状态版本，与落子数分开。
+下例展示 10+5 对局中白方第一步耗时 1.8 秒，响应仅列关键字段。版本与落子数分开。
 
 ```json
-{"id":"27fefebb-a69b-427a-8b37-3c4f98b51c88","type":"move","expected_version":4,"data":{"uci":"e2e4"}}
+{"id":"27fefebb-a69b-427a-8b37-3c4f98b51c88","type":"move","expected_version":0,"data":{"uci":"e2e4"}}
 ```
 
 ```json
-{"type":"move.accepted","version":5,"reply_to":"27fefebb-a69b-427a-8b37-3c4f98b51c88","server_ms":1800000001800,"data":{"ply":1,"san":"e4","uci":"e2e4","turn":"black","white_ms":603200,"black_ms":600000,"status":"playing"}}
+{"type":"move.accepted","version":1,"reply_to":"27fefebb-a69b-427a-8b37-3c4f98b51c88","server_ms":1800000001800,"data":{"ply":1,"san":"e4","uci":"e2e4","turn":"black","white_ms":603200,"black_ms":600000,"status":"playing"}}
 ```
 
 ```json
-{"type":"error","version":5,"reply_to":"6c8c9afb-ebed-4edb-8d13-935fe7f81e01","server_ms":1800000002000,"data":{"code":"STALE_VERSION","sync_required":true}}
+{"type":"error","version":1,"reply_to":"6c8c9afb-ebed-4edb-8d13-935fe7f81e01","server_ms":1800000002000,"data":{"code":"STALE_VERSION","sync_required":true}}
 ```
 
 ## 状态交互
+
+第 5 周的 `snapshot`、`move.accepted`、`game.ended` 均带完整状态。除上例字段，还含 `game_id`、本人 `color`、按颜色索引的姓名 `players`、`time_control`、`initial_fen`、`fen`、有序 `moves`（每步含 uci、san）、`check`、`legal_moves`、`running_since_ms`、`result` 和 `termination`。双钟已折算到本次 server_ms，客户端只扣除其后的本地流逝时间。客户端以约 3 秒一次的 ping 校准，pong 返回 client_ms 和双钟。收发时差会使两端运行中的余时略有不同。收到终局着法后同一版本另发 game.ended，超时单发 game.ended。
+
+落子 id 必须为 UUID，预期版本为非负整数。已成功提交的同一编号、棋手、版本及 UCI 重发时返回最新快照，变更其中任一参数返回 ID_CONFLICT。sync 可直接发送 `{"type":"sync"}`。第 6 周计划实现下表中从 draw.offer 起的命令及在线状态、裁决和协商字段。
 
 | 客户端命令 | 关键输入 | 服务端事件及处理 |
 | --- | --- | --- |
 | `sync` | last_version，可省略 | `snapshot` 全量状态；刚连入、重连和版本跳跃时均可请求 |
 | `ping` | client_ms | `pong` 回送客户端时间并附服务器时间，无需推进版本 |
 | `move` | uci，升变如 e7e8q | `move.accepted` 广播单步、轮到哪方、校准后的双钟和版本 |
+| `rematch.offer`、`rematch.accept`、`rematch.decline`、`rematch.cancel` | 原局版本和 data.revision | `rematch.changed` 只携带再战状态，原局版本保持不变 |
 | `draw.offer`、`draw.accept`、`draw.decline` | 接受或拒绝要带 offer_id | `draw.changed` 或 `game.ended`，校验申请仍然有效 |
 | `takeback.offer` | 当前版本 | `takeback.changed` 返回 offer_id、回退目标和将撤着法 |
 | `takeback.accept`、`takeback.decline`、`takeback.cancel` | offer_id | 同意后广播 `snapshot`，包含恢复后的主线和棋钟；拒绝或取消返回冷却信息 |
@@ -40,13 +47,19 @@
 | `leave` | 明确离开信号 | 断开后记录离线状态，保持棋钟运行；切换标签页本身不构成离开 |
 | `disconnect.claim` | result 取 win 或 draw | 重新核验在线状态、等待期、行棋方与结果条件；满足才发送 `game.ended` |
 
-服务器主动发出 `presence.changed` 通知在线状态和可裁决时间。继续等待无需发命令。`game.ended` 包含最终版本、赛果、终局原因和双方余时，其后重连只读。终局着法与结果作为一次提交，客户端按同版本的事件类型去重。
+计划由服务器发出 `presence.changed` 通知在线状态和可裁决时间。继续等待无需发命令。`game.ended` 包含最终版本、赛果、终局原因和双方余时，其后原棋局只读。终局着法与结果作为一次提交。客户端收到新一步的 `move.accepted` 时播放着法声。如果状态变为 finished，紧接着安排一次终局铃声。同版本的 `game.ended` 不再发声。超时直接收到 `game.ended`，仅从 playing 首次进入 finished 时响铃，即使消息带有上一手 SAN 也不重播该步。重连快照不补响。
+
+## 再战邀请
+
+仅原局两位棋手可操作。发送 UUID 编号、原局最终 `expected_version` 和最新的 `data.revision`。未完赛返回 `GAME_NOT_FINISHED`，版本错误返回 `STALE_VERSION`。再战命令按邀请修订号去重，旧修订、重复接受和无权代对方操作均返回当前状态。所有改变都在原棋局行锁内完成。
+
+完赛后各类事件的 `data.rematch` 都能恢复邀请状态，初始为 `{"status":"idle","revision":0}`。发起后含 `offered_by`（原局颜色）、递增的 `revision`、`status` 和可空的 `next_game_id`。状态从 pending 变为 cancelled、declined、expired 或 accepted。服务端每次读取和处理命令时检查 60 秒期限，空闲连接约每 3 秒检查。仅 accepted 指向新局。收到 `rematch.changed` 时保留原盘面和棋钟，双方在线时进入新对局，再次打开旧地址可查看原局并进入再战。
 
 ## 状态恢复
 
-快照包含棋局标识、状态、版本、起始 FEN、当前 FEN、完整有效主线、行棋方、双钟与计时基准、席位在线状态、待答复申请、裁决资格以及可空的终局结果。服务端不向进行中的对局发送评估或推荐着法。
+当前快照字段见上文。服务端不向进行中的对局发送评估或推荐着法。以下约束同时适用于后续的协商和离线裁决。
 
-1. 同一棋局串行处理命令。先校验会话及席位，再核对重复编号。重复的已处理命令返回原确认或最新快照，不能再次加秒。相同编号但不同载荷返回 `ID_CONFLICT`。
+1. 同一棋局串行处理命令。先校验会话及席位，再核对落子编号。重复的落子命令返回原确认或最新快照，不能再次加秒。相同落子编号但不同载荷返回 `ID_CONFLICT`。
 2. 新命令检查预期版本、终局、服务器时间、操作权限与棋规。失败返回 `STALE_VERSION`、`GAME_ENDED`、`NOT_YOUR_TURN`、`ILLEGAL_MOVE`、`OFFER_EXPIRED` 或 `CLAIM_UNAVAILABLE`。版本冲突触发同步。
 3. 事务提交后广播，连接失败不回滚已提交着法。客户端仅在确认后把着法加入正式主线。若缺版本，先同步再允许新操作。
 4. 重连时清理客户端临时拖动和推测局面。已发未确认的命令先查快照，禁止换新编号自动再走一次。心跳间隔、失联判定和重试间隔在网络实验中调整，与离线裁决的 10、60、120 秒计时分别处理。

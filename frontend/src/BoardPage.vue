@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { pgnUrl, players, results, sides as attribution, type Review } from './api/games'
 import ChessBoard from './ChessBoard.vue'
+import SoundControl from './SoundControl.vue'
 import { examples, gameResult, moveRows } from './replay'
 import { useReplay } from './useReplay'
 import './board.css'
 
 const props = defineProps<{ review?: Review, start?: number }>()
+const router = useRouter()
 defineEmits<{ back: [] }>()
 const {
   nodes, current, ply, last, atLimit, playing, flipped, input, example, locked, busy, error,
@@ -34,6 +37,14 @@ function choose(piece?: string) {
   confirmation.value = undefined
   if (piece) move(prefix + piece)
   else action?.accept()
+}
+
+function newGame() {
+  confirmation.value = {
+    title: '开始在线对局？', label: '前往在线对弈',
+    message: '离开练习页后，这盘棋将被清空。',
+    accept: () => void router.push('/play'),
+  }
 }
 
 // Keep long scores in view without scrolling the board off a phone screen.
@@ -67,7 +78,7 @@ onMounted(showSelected)
           </svg>翻转棋盘
         </button>
         <span v-else-if="hint" role="alert" class="error move-hint">{{ hint }}</span>
-        <span v-else class="step-count">
+        <span v-else-if="!result || review" class="step-count">
           <b v-if="current.san">{{ current.san }}</b>{{ result || `第 ${ply} / ${last} 步` }}
         </span>
       </div>
@@ -99,6 +110,7 @@ onMounted(showSelected)
     <section class="scoresheet" aria-labelledby="replay-title">
       <div class="score-head">
         <h1 id="replay-title">棋局回放</h1>
+        <SoundControl />
         <a v-if="review?.id" class="accent" :href="pgnUrl(review.id)" download>导出 PGN</a>
         <button v-else-if="review" class="new-line" @click="$emit('back')">返回预览</button>
         <button v-else class="new-line" :disabled="locked" @click="load()">
@@ -133,11 +145,11 @@ onMounted(showSelected)
           <p>{{ review ? '仅有起始局面，没有着法。' : '走出第一步后，这里将显示着法。' }}</p>
         </div>
       </div>
-      <div class="move-entry">
+      <div class="move-entry" :class="{ finished: !review && result }">
         <p role="status" aria-atomic="true">
           <template v-if="busy">正在校验着法…</template>
           <template v-else-if="review && result && review.result !== '*'">{{ result }} · {{ review.result }}</template>
-          <template v-else-if="!review && result">{{ result }} · {{ current.result }}</template>
+          <template v-else-if="!review && result">{{ result }}</template>
           <template v-else>
             <strong>{{ current.san ?? '起始局面' }}</strong>
             {{ current.check ? '将军，' : ' · ' }}轮到{{ sides[current.turn] }}行棋
@@ -147,8 +159,15 @@ onMounted(showSelected)
           <summary>当前局面 FEN</summary>
           <code>{{ current.fen }}</code>
         </details>
-        <p v-else-if="atLimit && !result">已达单盘练习上限（512 步），请开始新棋局</p>
-        <form v-else-if="!result" @submit.prevent="move(input)">
+        <div v-else-if="result" class="end-actions">
+          <button class="again" :disabled="locked" @click="load()">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8" /></svg>重来一局
+          </button>
+          <button class="secondary" :disabled="locked" @click="newGame">新对局</button>
+          <button class="secondary" :disabled="locked" @click="jump(0)">复盘</button>
+        </div>
+        <p v-else-if="atLimit">已达单盘练习上限（512 步），请开始新棋局</p>
+        <form v-else @submit.prevent="move(input)">
           <input v-model="input" autocomplete="off" autocapitalize="off" spellcheck="false"
             :readonly="locked || playing" aria-label="输入着法坐标" placeholder="输入坐标，如 e2e4"
             @input="error = ''" />
@@ -166,9 +185,9 @@ onMounted(showSelected)
         </div>
       </template>
       <template v-if="confirmation">
-        <h2 id="action-title">替换当前着法？</h2>
+        <h2 id="action-title">{{ confirmation.title }}</h2>
         <p>{{ confirmation.message }}</p>
-        <button class="primary" @click="choose()">确认替换</button>
+        <button class="primary" @click="choose()">{{ confirmation.label }}</button>
       </template>
       <button class="cancel" @click="promotion = ''; confirmation = undefined">取消</button>
     </dialog>

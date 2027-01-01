@@ -1,4 +1,6 @@
-from contextlib import asynccontextmanager
+import asyncio
+from contextlib import asynccontextmanager, suppress
+from datetime import UTC, datetime
 
 from alembic.config import Config
 from alembic.script import ScriptDirectory
@@ -9,6 +11,7 @@ from redis.retry import Retry
 from sqlalchemy import create_engine
 
 from app.config import BACKEND_ROOT, Settings
+from app.game_socket import timer
 
 
 @asynccontextmanager
@@ -31,10 +34,16 @@ async def lifespan(app: FastAPI):
         retry=Retry(NoBackoff(), 0),
     )
     app.state.db = db
+    app.state.now = lambda: datetime.now(UTC)
     app.state.cache = cache
     app.state.guest_preview_limit = config.guest_preview_limit
+    app.state.listeners = {}
+    task = asyncio.create_task(timer(app.state))
     try:
         yield
     finally:
+        task.cancel()
+        with suppress(asyncio.CancelledError):
+            await task
         cache.close()
         db.dispose()

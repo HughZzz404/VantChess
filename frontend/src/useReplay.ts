@@ -1,5 +1,6 @@
 import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue'
 import { api } from './api/client'
+import { soundMove, stopEndSound } from './moveSound'
 import { examples, startingPly, type Position } from './replay'
 import { errorText, useAccount } from './stores/account'
 
@@ -16,7 +17,7 @@ export function useReplay(record?: Position[], start?: number) {
   const error = ref('')
   const example = shallowRef<typeof examples[number]>()
   const promotion = ref('')
-  const confirmation = shallowRef<{ message: string, accept: () => void }>()
+  const confirmation = shallowRef<{ title: string, message: string, label: string, accept: () => void }>()
   const timer = ref<number>()
   const playing = computed(() => timer.value !== undefined)
   const locked = computed(() => busy.value || !!promotion.value || !!confirmation.value)
@@ -27,11 +28,17 @@ export function useReplay(record?: Position[], start?: number) {
     timer.value = undefined
   }
 
+  function select(target: number) {
+    if (target === ply.value) return
+    ply.value = target
+    soundMove(current.value?.san)
+  }
+
   function jump(target: number) {
     if (locked.value || !current.value) return
     pause()
     error.value = input.value = ''
-    ply.value = Math.min(last.value, Math.max(0, target))
+    select(Math.min(last.value, Math.max(0, target)))
   }
 
   function togglePlayback() {
@@ -39,7 +46,7 @@ export function useReplay(record?: Position[], start?: number) {
     if (locked.value || last.value < 1) return
     if (ply.value === last.value) jump(0)
     timer.value = window.setInterval(() => {
-      ply.value++
+      select(ply.value + 1)
       if (ply.value >= last.value) pause()
     }, 1000)
   }
@@ -70,6 +77,8 @@ export function useReplay(record?: Position[], start?: number) {
       nodes.value = data
       example.value = sample
       ply.value = data.length - 1
+      if (!sample && moves.length) soundMove(current.value.san, !!current.value.termination)
+      else stopEndSound()
       input.value = ''
     } catch (reason) {
       error.value = errorText(reason)
@@ -83,7 +92,10 @@ export function useReplay(record?: Position[], start?: number) {
     pause()
     const accept = () => void validate(sample?.moves.split(' ') ?? [], sample)
     if (edited.value) {
-      confirmation.value = { message: '当前练习未保存，切换后将清空这盘棋。', accept }
+      confirmation.value = {
+        title: sample ? '切换示例？' : '重新开始练习？', label: sample ? '确认切换' : '确认重开',
+        message: '当前练习未保存，继续后将清空这盘棋。', accept,
+      }
     } else accept()
   }
 
@@ -103,7 +115,10 @@ export function useReplay(record?: Position[], start?: number) {
     const moves = nodes.value.slice(1, ply.value + 1).map(node => node.uci!)
     const accept = () => void validate([...moves, uci])
     if (edited.value && ply.value < last.value && current.value.legal_moves.includes(uci)) {
-      confirmation.value = { message: `从这里改走将替换后续 ${last.value - ply.value} 步。`, accept }
+      confirmation.value = {
+        title: '替换当前着法？', label: '确认替换',
+        message: `从这里改走将替换后续 ${last.value - ply.value} 步。`, accept,
+      }
     } else accept()
   }
 

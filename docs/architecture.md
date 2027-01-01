@@ -30,7 +30,9 @@ flowchart LR
 | 数据与后台任务 | PostgreSQL、SQLAlchemy、Alembic，Redis 承担缓存和队列职责，Celery 执行任务 |
 | 测试 | Pytest 验证规则和接口，Vitest 验证前端逻辑，Playwright 验证双人对弈和复盘流程 |
 
-第 3 周的[棋盘接口](./api-design.md#第-3-周棋盘与回放)是无状态校验。Vue 页内保留主线和单步索引，FastAPI 通过 python-chess 逐步推演。练习不依赖棋局表和对弈 WebSocket。下述持久化、时钟、房间与重连约束用于后续平台对局。
+第 3 周的[棋盘接口](./api-design.md#第-3-周棋盘与回放)是无状态校验。Vue 页内保留主线和单步索引，FastAPI 通过 python-chess 逐步推演。练习不依赖棋局表和对弈 WebSocket。
+
+第 5 周使用单个 API 进程。准备前后通过 HTTP 读取房间，开局后使用 WebSocket。PostgreSQL 行锁串行化房间和棋局的状态更新。事务提交后，同进程内的连接收到唤醒信号，各自复核会话和席位并重读已提交状态。空闲时也检查版本。API 定时检查到期棋局，重启后继续按持久化基准判断。此阶段无需 Redis 保存对局副本，后文的缓存和跨进程广播属于后续扩展。
 
 ### 本地部署与故障边界
 

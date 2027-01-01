@@ -6,7 +6,7 @@
 
 Design and Implementation of a Web-Based Online Chess Platform and Intelligent Game Analysis System
 
-> 🚧 开发中 · 第 4 周 PGN/FEN 棋谱导入与管理已验收。[导入棋谱](http://127.0.0.1:8080/import)可试用四盘示例，游客可临时回放，登录后可保存到[我的棋局](http://127.0.0.1:8080/games)。
+> 🚧 开发中 · 第 5 周邀请对弈与棋钟已验收。从[在线对弈](http://127.0.0.1:8080/play)创建房间，在无痕窗口用另一个账号通过链接或房间号加入。双方准备后白方先行，赛后可从[我的棋局](http://127.0.0.1:8080/games)回放。
 
 [快速启动](#快速启动) · [功能规划](#功能规划) · [技术架构](#技术架构) · [开发进度](#开发进度) · [项目文档](#项目文档)
 
@@ -30,6 +30,10 @@ VantChess 面向初中级国际象棋爱好者，也兼顾初学者。项目以�
 上表列出首版目标，已交付范围见[开发进度](#开发进度)。自动匹配、等级分排行榜和错题重新作答等列为扩展，不纳入首版验收。
 
 ## 界面设计
+
+![VantChess 实时对弈与双钟](docs/week-5/game-dark-1440.png)
+
+[创建房间](docs/week-5/play-dark-1440.png) · [手机准备](docs/week-5/room-light-390.png) · [手机实战](docs/week-5/game-light-360.png) · [将死与回放入口](docs/week-5/mate-dark-1280.png)
 
 ![VantChess 多盘棋谱逐盘校验](docs/week-4/import-dark-1440.png)
 
@@ -55,15 +59,15 @@ VantChess 面向初中级国际象棋爱好者，也兼顾初学者。项目以�
 
 [下载交互式架构图 HTML](docs/architecture-preview.html) · [架构图源规格 JSON](docs/architecture-preview.json)
 
-**后续计划：** 通过 WebSocket 同步实时对弈，使用 Celery 异步调用 Stockfish，并将分析结果存入 PostgreSQL。
+实时对弈通过 WebSocket 同步，PostgreSQL 保存主线、版本与双钟。后续计划使用 Celery 异步调用 Stockfish，并将分析结果存入 PostgreSQL。
 
 | 层级 | 技术选型 |
 | --- | --- |
 | 前端 | Vue 3、TypeScript、Vite、Element Plus、Pinia、Axios、Chessground |
-| 后端 | Python 3.11、FastAPI、SQLAlchemy、Alembic、python-chess |
+| 后端 | Python 3.11、FastAPI、WebSocket、SQLAlchemy、Alembic、python-chess |
 | 数据与缓存 | PostgreSQL 15、Redis 7.4 |
 | 容器与网关 | Docker Compose、Nginx |
-| 规划中的对弈与分析 | WebSocket、Celery、Stockfish、ECharts |
+| 规划中的分析 | Celery、Stockfish、ECharts |
 | 测试 | Pytest、Vitest、Playwright、Ruff |
 
 当前架构与未来规划分别列出。详见[系统架构](docs/architecture.md)与[数据库设计](docs/database-design.md)。
@@ -82,6 +86,7 @@ docker compose ps --all
 
 | 本地入口 | 地址 |
 | --- | --- |
+| 邀请房间与实时对弈 | [http://127.0.0.1:8080/play](http://127.0.0.1:8080/play) |
 | PGN/FEN 导入与示例 | [http://127.0.0.1:8080/import](http://127.0.0.1:8080/import) |
 | 我的棋局 | [http://127.0.0.1:8080/games](http://127.0.0.1:8080/games) |
 | 棋盘练习与回放 | [http://127.0.0.1:8080/board](http://127.0.0.1:8080/board) |
@@ -119,10 +124,15 @@ XChess/
 - [x] 第 2 周：用户与权限、服务端会话、个人资料、偏好和双主题
 - [x] 第 3 周：交互棋盘、服务端棋规验证、着法列表与回放
 - [x] 第 4 周：多盘 PGN、FEN、逐盘校验、归属、保存、回放与标准 PGN 导出
-- [ ] 第 5–6 周：实时对弈、棋钟、断线重连及终局
+- [x] 第 5 周：邀请房间、双方准备、实时落子与五档棋钟
+- [ ] 第 6 周：断线重连、协商悔棋、离线裁决及完整终局
 - [ ] 第 7–10 周：Stockfish、异步分析、着法质量评价及可视化复盘
 - [ ] 第 11–12 周：个人数据中心、训练建议、错题本及管理功能
 - [ ] 第 13–14 周：集成回归、性能与算法实验、论文及答辩
+
+### 第 5 周验收结果（2027-01-01）
+
+两个独立浏览器会话通过邀请链接或房间号加入，准备后可实时对弈。10+5 落子确认丢失后重发，主线、加秒和版本均只生效一次。重启隔离 API 与 Redis 后可恢复局面和棋钟。棋盘旁的扬声器可试听六种音效，支持切换音色和静音。最后一步收尾后，先短后长的两声铃响提示对局结束。终局后可邀请对手换色再战、另开新对局或复盘。Pytest 80 项、Vitest 19 项通过，Playwright 同一组 20 项在 Vite 和 Nginx 入口均通过。详见[第 5 周验收记录](docs/week-5.md)。
 
 ### 第 4 周验收结果（2026-12-31）
 
@@ -165,7 +175,7 @@ XChess/
 | 接口与对弈 | [HTTP API](docs/api-design.md) · [WebSocket 协议](docs/websocket-protocol.md) · [棋规](docs/game-rules.md) |
 | 智能分析 | [分析设计](docs/analysis-design.md) · [算法实验](docs/algorithm-design.md) · [个人复盘](docs/player-review.md) |
 | 界面 | [UI 规范](docs/ui-design.md) · [设计预览](docs/palette-preview.html) |
-| 验收与论文 | [测试计划](docs/test-plan.md) · [验收方案](docs/acceptance.md) · [第 1 周验收](docs/week-1.md) · [第 2 周验收](docs/week-2.md) · [第 3 周验收](docs/week-3.md) · [第 4 周验收](docs/week-4.md) · [论文大纲](docs/thesis-outline.md) |
+| 验收与论文 | [测试计划](docs/test-plan.md) · [验收方案](docs/acceptance.md) · [第 1 周验收](docs/week-1.md) · [第 2 周验收](docs/week-2.md) · [第 3 周验收](docs/week-3.md) · [第 4 周验收](docs/week-4.md) · [第 5 周验收](docs/week-5.md) · [论文大纲](docs/thesis-outline.md) |
 | 开发约定 | [领域术语](CONTEXT.md) · [架构决策 ADR](docs/adr/) · [仓库工作指引](AGENTS.md) |
 
 ## 许可

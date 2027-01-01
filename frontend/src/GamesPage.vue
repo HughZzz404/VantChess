@@ -43,7 +43,7 @@ watch([side, result], () => load(), { immediate: true })
     <div class="library-head">
       <div>
         <h1>我的棋局</h1>
-        <p>按导入时间从新到旧排列。仅本人可见。</p>
+        <p>按保存时间排列，包含已结束的平台对局和个人导入棋谱。</p>
       </div>
       <RouterLink class="primary" to="/import">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>导入棋谱

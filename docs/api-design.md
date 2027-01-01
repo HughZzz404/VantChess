@@ -65,15 +65,20 @@ Cookie 名为 `vc_session`，设置 HttpOnly、SameSite=Lax、Path=/，HTTPS 下
 - 未结束时结果为 `*`、原因为 null。终局结果为 `1-0`、`0-1` 或 `1/2-1/2`，原因为 `checkmate`、`stalemate`、`insufficient_material`、`threefold` 或 `fifty_moves`，可走列表为空。
 - 403 表示来源或令牌错误。422 包括参数错误、起点错误 `INVALID_FEN`，以及 `NOT_YOUR_TURN`、`ILLEGAL_MOVE`、`GAME_ENDED`。后三者以 `details.ply` 标记第一步被拒的着法，从 1 起算。错误响应不回显整条主线。
 
-## 后续房间接口
+## 第 5 周邀请房间
+
+以下接口只向登录用户开放，写请求沿用同源、Cookie 和防跨站令牌校验。房间详情含 `id`、`code`、`invite_url`、本人的 `color`、`time_control`、`white`、`black` 和可空的 `game_id`。席位为空或含 `name` 和 `ready`。房间号、邀请和席位详情仅供成员使用。
 
 | 方法与路径 | 输入及权限 | 成功结果 |
 | --- | --- | --- |
-| POST `/rooms` | 登录，颜色和时限 | 房间标识、房间号和邀请链接 |
-| POST `/rooms/join` | 登录，房间号或邀请码二选一 | 房间及所在席位，满员或试图同时执双方返回 409 |
-| GET `/rooms/{id}` | 房间成员 | 席位、准备状态、时限和已生成的棋局标识 |
-| PUT `/rooms/{id}/ready` | 本人准备标记 | 双方准备后返回同一 game_id，等待方再次查询即可进入 |
-| DELETE `/rooms/{id}/seat` | 开局前的成员 | 释放席位或结束空房间，开局后按对局规则处理 |
+| POST `/rooms` | 必传 1–128 字符的 `Idempotency-Key`。请求体可用 `{}`，默认 white 和 10+0。可指定 `color` 为 white 或 black，`time_control` 为 3+0、5+0、10+0、10+5、15+10 之一 | 201 返回房间详情。同账号同键同参数重试返回同一房间，参数变化或房间已关闭、已转交返回 409 |
+| POST `/rooms/join` | `{"code":"ABCDEFGH"}` 或 `{"invite":"…"}` 二选一 | 200 返回详情。受邀者重复加入返回原席位。房主加入自己房间、第三人加入满员房间均返回 409 |
+| GET `/rooms` | 当前用户 | 返回最近更新的 20 个待开局或进行中的本人房间数组，每项含 `id`、`code`、`time_control`、`game_id` |
+| GET `/rooms/{id}` | 房间成员 | 详情。非成员和已关闭房间返回 404 |
+| PUT `/rooms/{id}/ready` | `{"ready":true}` 准备，false 取消 | 满两席后可操作。最后一人准备即开局，重复准备返回相同 game_id。缺席位或开局后取消返回 409 |
+| DELETE `/rooms/{id}/seat` | 开局前的成员 | 204。剩余棋手保留原色并成为房主，清空准备状态。空房关闭，开局后离席返回 409 |
+
+房间号为 8 位字母数字，忽略大小写。邀请地址为相对路径 `/play#invite=…`，前端使用当前入口补全。片段中的 64 位十六进制字符串仅在确认加入时放入请求体。收到 game_id 后连接[对弈 WebSocket](./websocket-protocol.md)。
 
 ## 第 4 周棋谱管理
 
@@ -82,9 +87,11 @@ Cookie 名为 `vc_session`，设置 HttpOnly、SameSite=Lax、Path=/，HTTPS 下
 | POST `/imports/preview` | 游客或已登录。JSON 的 `pgn`、`initial_fen` 至少一项，或 multipart 的 `file` 及可选 `initial_fen` | 200，`batch_id` 和 `items`，可在 30 分钟内确认或临时回放 |
 | GET `/imports/{batch_id}/{number}` | 当前预览会话，盘号从 1 开始 | 200，只读回放节点数组。过期、无效盘、跨会话或已撤销的登录预览返回 404 |
 | POST `/imports/{batch_id}/confirm` | 登录，必传 1–128 字符的 `Idempotency-Key`，逐盘提交归属 | 201，`items` 逐项返回 `number`、`status` 和 `game_id`。新保存为 saved，重复为 duplicate 并指向已有记录，无效为 invalid 且 ID 为空 |
-| GET `/games` | 本人，可传 `side`、`result`、`time_control`、`source`、`from`、`to`、`cursor`、`limit` | 200，按导入时间倒序。默认 20 盘，最多 100 盘。日期范围含首尾，按对弈日期过滤，日期未知时不进入限定日期的列表 |
+| GET `/games` | 本人，可传 `side`、`result`、`time_control`、`source`、`from`、`to`、`cursor`、`limit` | 200，按保存时间倒序。默认 20 盘，最多 100 盘。日期范围含首尾，按对弈日期过滤，日期未知时不进入限定日期的列表 |
 | GET `/games/{id}` | 本人 | 200，棋手、赛事、赛果、归属、`counts_for_record`、`initial_fen` 和 `positions`。有效报告入口目前为空 |
 | GET `/games/{id}/pgn` | 本人 | 200，UTF-8 的 `application/x-chess-pgn` 文件。详情、游标和导出对他人的棋局均返回 404 |
+
+第 5 周起，列表、详情和导出同时覆盖个人导入和本人参加的已完赛平台对局。平台记录 `source=platform`，`side` 按本人席位确定，`imported_at` 字段用于表示完赛保存时间，时限使用 10+5 等分钟加秒写法。PGN 的 TimeControl 按秒输出，如 600+5。进行中的对局不进此列表，详情和导出返回 404。
 
 预览和确认都需要同源和 `X-CSRF-Token`。登录会切换会话，登录前的游客预览需要重新校验。自定义起点的预览请求如下。
 

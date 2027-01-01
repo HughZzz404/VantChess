@@ -9,7 +9,7 @@ export interface Position {
   san: string | null
   legal_moves: string[]
   result: '*' | '1-0' | '0-1' | '1/2-1/2'
-  termination: 'checkmate' | 'stalemate' | 'insufficient_material' | 'threefold' | 'fifty_moves' | null
+  termination: 'checkmate' | 'stalemate' | 'insufficient_material' | 'threefold' | 'fifty_moves' | 'timeout' | null
 }
 
 export const examples = [
@@ -68,12 +68,10 @@ export function moveRows(nodes: Position[]): MoveRow[] {
 }
 
 export function gameResult(node: Position): string {
-  switch (node.termination) {
-    case 'checkmate': return node.result === '1-0' ? '将死，白方胜' : '将死，黑方胜'
-    case 'stalemate': return '逼和'
-    case 'insufficient_material': return '子力不足，和棋'
-    case 'threefold': return '三次重复，和棋'
-    case 'fifty_moves': return '五十回合，和棋'
+  switch (node.result) {
+    case '1-0': return '对局结束，白方获胜'
+    case '0-1': return '对局结束，黑方获胜'
+    case '1/2-1/2': return '对局结束，和棋'
     default: return ''
   }
 }

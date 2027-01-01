@@ -1,6 +1,6 @@
 # VantChess 本地开发
 
-第 4 周已提供[导入棋谱](http://127.0.0.1:8080/import)和[我的棋局](http://127.0.0.1:8080/games)，保留[练习棋盘与回放](http://127.0.0.1:8080/board)、账号和偏好设置。游客可临时校验或回放，保存和导出需登录。下一阶段见[开发计划](./development-plan.md)。
+第 5 周从[在线对弈](http://127.0.0.1:8080/play)创建或加入邀请房间。用普通窗口和无痕窗口分别登录两个账号即可在同机演示。仍可[导入棋谱](http://127.0.0.1:8080/import)、查看[我的棋局](http://127.0.0.1:8080/games)或[练习与回放](http://127.0.0.1:8080/board)。游客可临时校验或回放，保存和导出需登录。
 
 ## 一次启动全部服务
 
@@ -57,7 +57,7 @@ npm.cmd ci
 npm.cmd run dev
 ```
 
-浏览器访问 [Vite 本地入口](http://127.0.0.1:5173/)。Axios 使用相对路径 `/api/v1`，由 Vite 代理到 `127.0.0.1:8000`。Nginx 和 Vite 都支持 `/ws/v1/session`，当前未开放对弈 WebSocket。切回整套服务前，用 Ctrl+C 停止两个热更新进程，再运行根目录的 Compose 启动命令。
+浏览器访问 [Vite 本地入口](http://127.0.0.1:5173/)。Axios 使用相对路径 `/api/v1`，由 Vite 代理到 `127.0.0.1:8000`。Nginx 和 Vite 都支持 `/ws/v1/session` 及 `/ws/v1/games/{game_id}`。使用单个 API 进程，双方用同一个入口地址。切回整套服务前，用 Ctrl+C 停止两个热更新进程，再运行根目录的 Compose 启动命令。
 
 ## 迁移与测试
 
@@ -90,6 +90,31 @@ npm.cmd run test:e2e
 ```
 
 默认浏览器测试检查服务状态、练习棋盘和游客导入预览。账号和保存测试会写入数据，仅在隔离环境启用。接口字段见[HTTP 约定](./api-design.md)。
+
+## 第 5 周隔离验收
+
+按下方第 2 周步骤启动临时服务，迁移至 `0005_rematch`。依赖与第 4 周相同。后端全量测试设置 `VANTCHESS_INTEGRATION=1`，仅对新建的随机测试库执行迁移回退。单独复验本周可在 backend 下运行 `uv run --locked pytest -q tests/test_play.py tests/test_migrations.py`。前端在 frontend 下执行 `npm.cmd test` 和 `npm.cmd run build`。双入口验收时先保持隔离网关运行，并在另一个前端终端启动 Vite。
+
+```powershell
+$env:VANTCHESS_TEST_PROXY = "1"
+npm.cmd run dev -- --port 18173
+```
+
+在 frontend 下另开终端执行以下命令。仅复验对弈时在隔离测试命令的 `--output` 前加 `play.spec.ts`。常规部署始终明确选择游客用例。截图保存在对应端口目录，验收结果见[第 5 周记录](./week-5.md)。
+
+```powershell
+$env:E2E_ACCOUNTS = "1"
+foreach ($port in 18080, 18173) {
+  $env:E2E_BASE_URL = "http://127.0.0.1:$port"
+  npm.cmd run test:e2e -- --output=test-results/$port
+}
+$env:E2E_ACCOUNTS = "0"
+$env:E2E_BASE_URL = "http://127.0.0.1:8080"
+npm.cmd run test:e2e -- board.spec.ts health.spec.ts imports.spec.ts:15 imports.spec.ts:30 --output=test-results/8080-guests
+Remove-Item Env:E2E_ACCOUNTS, Env:E2E_BASE_URL
+```
+
+复验服务重启时，在 18080 开一盘 10+5，白方走 e4。记录两端余时并关闭两个对局页面。从仓库根目录运行 `docker compose -p vantchess-test -f compose.yaml -f compose.test.yaml restart redis api`。就绪后重新进入同一对局，核对主线、白方余时、黑方继续耗时及下一步 e5。最后停止 Vite，按第 2 周说明关闭隔离项目。常规项目保留数据卷。
 
 ## 第 4 周隔离验收
 

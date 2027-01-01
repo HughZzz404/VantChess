@@ -57,7 +57,8 @@ async function logout() {
         <img src="/knight.svg" alt="" width="36" height="36" />VantChess
       </RouterLink>
       <div class="actions">
-        <RouterLink v-if="account.user" to="/games" class="games-link">我的棋局</RouterLink>
+        <RouterLink to="/play" class="play-link" aria-label="在线对弈"><span>在线</span>对弈</RouterLink>
+        <RouterLink v-if="account.user" to="/games" class="games-link" aria-label="我的棋局"><span>我的</span>棋局</RouterLink>
         <RouterLink v-else-if="route.path !== '/import'" to="/import" class="games-link">导入棋谱</RouterLink>
         <RouterLink v-if="route.path !== '/board'" to="/board" class="board-link">
           <svg viewBox="0 0 24 24" aria-hidden="true">

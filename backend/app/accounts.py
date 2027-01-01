@@ -133,7 +133,9 @@ def lookup(db: Session, token: str | None, *, lock: bool = False) -> User | None
         )
     )
     if lock:
-        query = query.with_for_update()
+        # Serialize account writes while allowing the other player to reference
+        # this user via a foreign key during concurrent ready requests.
+        query = query.with_for_update(key_share=True)
     return db.scalar(query)
 
 

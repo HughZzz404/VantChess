@@ -1,7 +1,7 @@
-"""Private game list and read-only replay of imported scores."""
+"""Private library of imports and completed platform games."""
 
 from datetime import date, datetime
-from typing import Annotated, Literal
+from typing import Annotated, Literal, NamedTuple
 from uuid import UUID
 
 import chess
@@ -9,12 +9,13 @@ import chess.pgn
 from fastapi import APIRouter, Query, Request, Response
 from pydantic import BaseModel
 from sqlalchemy import Date, cast, func, select, tuple_
+from sqlalchemy.orm import aliased
 
 from app.accounts import COOKIE, CurrentUser, Database, lookup
 from app.board import Position
 from app.errors import ApiError, RequestError
 from app.imports import Side, read_batch
-from app.models import Game, GameImport, Move
+from app.models import Game, GameImport, GamePlayer, Move
 from app.notation import Result, Step
 
 router = APIRouter(tags=["棋谱"], responses={s: {"model": ApiError} for s in (401, 404, 422)})
@@ -32,7 +33,7 @@ class Summary(BaseModel):
     date: str | None
     time_control: str | None
     imported_at: datetime
-    source: Literal["import"] = "import"
+    source: Literal["import", "platform"]
 
 
 class Page(BaseModel):
@@ -46,10 +47,17 @@ class Detail(Summary):
     effective_analysis_id: UUID | None = None
 
 
-def summary(game: Game, record: GameImport, plies: int) -> Summary:
+class Record(NamedTuple):
+    headers: dict[str, str]
+    side: Side
+    created_at: datetime
+
+
+def summary(game: Game, record: Record, plies: int) -> Summary:
     h = record.headers
     return Summary(
         id=game.id,
+        source=game.source,
         event=h.get("Event", "?"),
         white=h.get("White", "?"),
         black=h.get("Black", "?"),
@@ -63,18 +71,58 @@ def summary(game: Game, record: GameImport, plies: int) -> Summary:
     )
 
 
+saved_at = func.coalesce(GameImport.created_at, Game.ended_at)
+owner_side = func.coalesce(GameImport.side, GamePlayer.color)
+
+
 def visible(owner: UUID):
-    return select(Game, GameImport).join(GameImport).where(GameImport.owner_id == owner)
+    white, black = aliased(GamePlayer), aliased(GamePlayer)
+    return (
+        select(
+            Game,
+            GameImport.headers,
+            owner_side,
+            saved_at,
+            white.name_in_record,
+            black.name_in_record,
+        )
+        .outerjoin(GameImport, GameImport.game_id == Game.id)
+        .outerjoin(GamePlayer, (GamePlayer.game_id == Game.id) & (GamePlayer.user_id == owner))
+        .outerjoin(white, (white.game_id == Game.id) & (white.color == "white"))
+        .outerjoin(black, (black.game_id == Game.id) & (black.color == "black"))
+        .where(
+            ((Game.source == "import") & (GameImport.owner_id == owner))
+            | (
+                (Game.source == "platform")
+                & (Game.status == "finished")
+                & (GamePlayer.user_id == owner)
+            )
+        )
+    )
 
 
-def find(db: Database, owner: UUID, game_id: UUID) -> tuple[Game, GameImport]:
+def record_for(game: Game, headers, side, created_at, white, black) -> Record:
+    if game.source == "platform":
+        minutes, increment = game.time_control.split("+")
+        headers = {
+            "White": white,
+            "Black": black,
+            "Event": "VantChess",
+            "Site": "VantChess",
+            "Date": game.played_at.strftime("%Y.%m.%d"),
+            "TimeControl": f"{int(minutes) * 60}+{increment}",
+        }
+    return Record(headers, side, created_at)
+
+
+def find(db: Database, owner: UUID, game_id: UUID) -> tuple[Game, Record]:
     row = db.execute(visible(owner).where(Game.id == game_id)).one_or_none()
     if not row:
         raise RequestError(404, "GAME_NOT_FOUND", "棋谱不存在或不可见")
-    return row[0], row[1]
+    return row[0], record_for(*row)
 
 
-@router.get("/games", summary="按导入时间倒序查看本人的棋谱")
+@router.get("/games", summary="按保存时间倒序查看本人的棋谱")
 def games(
     db: Database,
     user: CurrentUser,
@@ -88,13 +136,9 @@ def games(
     end: Annotated[date | None, Query(alias="to")] = None,
 ) -> Page:
     plies = select(func.count()).where(Move.game_id == Game.id, Move.active).scalar_subquery()
-    query = (
-        visible(user.id)
-        .add_columns(plies)
-        .order_by(GameImport.created_at.desc(), GameImport.id.desc())
-    )
+    query = visible(user.id).add_columns(plies).order_by(saved_at.desc(), Game.id.desc())
     if side:
-        query = query.where(GameImport.side == side)
+        query = query.where(owner_side == side)
     if result:
         query = query.where(Game.result == result)
     if source:
@@ -107,12 +151,10 @@ def games(
         query = query.where(cast(Game.played_at, Date) <= end)
     if cursor:
         _, last = find(db, user.id, cursor)
-        query = query.where(
-            tuple_(GameImport.created_at, GameImport.id) < (last.created_at, last.id)
-        )
+        query = query.where(tuple_(saved_at, Game.id) < (last.created_at, cursor))
     rows = db.execute(query.limit(limit + 1)).all()
     return Page(
-        items=[summary(*row) for row in rows[:limit]],
+        items=[summary(row[0], record_for(*row[:-1]), row[-1]) for row in rows[:limit]],
         next_cursor=rows[limit - 1][0].id if len(rows) > limit else None,
     )
 

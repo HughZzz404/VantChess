@@ -4,8 +4,10 @@ import { useRoute, useRouter } from 'vue-router'
 import { errorText, useAccount } from './stores/account'
 import PasswordField from './PasswordField.vue'
 import { usernameError, passwordError } from './api/account'
+import { invitation } from './play'
 
-const registering = useRoute().path === '/register'
+const route = useRoute()
+const registering = route.path === '/register'
 const router = useRouter()
 const account = useAccount()
 const username = ref('')
@@ -26,7 +28,8 @@ async function submit() {
   try {
     if (registering) key ??= crypto.getRandomValues(new Uint32Array(4)).join('-')
     await account.signIn(username.value.trim(), password.value, key)
-    await router.replace('/account')
+    const invite = invitation(route.hash)
+    await router.replace(invite ? '/play#invite=' + invite : route.hash === '#play' ? '/play' : '/account')
   } catch (reason) {
     error.value = errorText(reason)
   } finally {
@@ -40,7 +43,8 @@ async function submit() {
     <div class="art" aria-hidden="true"><img src="/endgame.svg" alt="" /></div>
     <form class="auth-form" @submit.prevent="submit">
       <h1>{{ registering ? '创建账号' : '欢迎回来' }}</h1>
-      <p>{{ registering ? '注册后将自动登录 VantChess' : '登录你的 VantChess 账号' }}</p>
+      <p v-if="invitation(route.hash)">收到对弈邀请，登录后即可加入房间。</p>
+      <p v-else>{{ registering ? '注册后将自动登录 VantChess' : '登录你的 VantChess 账号' }}</p>
       <div class="field">
         <label for="username">用户名</label>
         <input id="username" v-model="username" autocomplete="username" autocapitalize="none" :spellcheck="false"
@@ -56,7 +60,7 @@ async function submit() {
       </button>
       <p class="switch-auth">
         {{ registering ? '已有账号？' : '还没有账号？' }}
-        <RouterLink :to="registering ? '/login' : '/register'">{{ registering ? '登录' : '注册' }}</RouterLink>
+        <RouterLink :to="(registering ? '/login' : '/register') + route.hash">{{ registering ? '登录' : '注册' }}</RouterLink>
       </p>
     </form>
   </main>

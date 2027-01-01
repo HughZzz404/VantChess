@@ -1,0 +1,83 @@
+.lobby {
+  width: min(920px, 92%); margin: clamp(24px, 7vh, 84px) auto 36px;
+  --tint: color-mix(in srgb, var(--green) 11%, var(--panel));
+}
+.lobby h1 { font-size: clamp(26px, 4vw, 34px); margin: 0 0 24px; }
+.lobby h2 { font-size: 21px; }
+.lobby p { line-height: 1.6; }
+.lobby h2 + p, .lobby .choices + p { margin-top: 8px; }
+.lobby-grid { display: grid; grid-template-columns: 1.35fr 1fr; gap: 24px; }
+.lobby .panel { min-width: 0; padding: clamp(20px, 3vw, 32px); }
+.lobby fieldset { padding: 0; margin: 26px 0 0; border: 0; min-width: 0; }
+.lobby legend { font-size: 14px; font-weight: 600; padding: 0; margin-bottom: 10px; }
+.choices { display: flex; gap: 8px; }
+.choices button, .share button {
+  border: 1px solid var(--border); border-radius: 9px; min-height: 48px;
+  display: flex; justify-content: center; align-items: center; gap: 10px;
+}
+.choices button { flex: 1; background: var(--input); font-weight: 600; }
+.choices button[aria-pressed=true] {
+  color: var(--green); background: var(--tint); box-shadow: inset 0 0 0 1px var(--green);
+}
+.choices button[aria-pressed=true], .choices button:hover, .share button:hover { border-color: var(--green); }
+.times button { font: 600 17px Consolas, monospace; }
+.stone { display: inline-block; width: 19px; height: 19px; border-radius: 50%; border: 1px solid #aca89c; box-shadow: inset 0 -3px 0 #0002; }
+.stone.white { background: #f5f3ee; }
+.stone.black { background: #141312; }
+.joining { display: flex; flex-direction: column; }
+.duel-art {
+  position: relative; isolation: isolate; flex: 1; min-height: 120px;
+  display: flex; justify-content: center; align-items: center; gap: 12px; margin-bottom: 20px;
+}
+.duel-art::before {
+  position: absolute; inset: -12px; content: ''; z-index: -1;
+  background: repeating-conic-gradient(#74955366 0 25%, transparent 0 50%) center/68px 68px;
+  mask-image: radial-gradient(ellipse, black, transparent 74%);
+}
+.duel-art img { width: 72px; transform: scaleX(-1); filter: brightness(0) invert(.94) drop-shadow(0 2px 2px #0006); }
+.duel-art img + img { transform: none; filter: brightness(.1) drop-shadow(0 0 1px #eee); }
+.joining label { margin-top: 16px; color: var(--muted); font-weight: 400; }
+.joining input, .share b, .active-rooms b { font: bold 20px Consolas, monospace; text-transform: uppercase; letter-spacing: .08em; }
+.joining input::placeholder { font: 14px "Microsoft YaHei", sans-serif; letter-spacing: normal; }
+.joining .primary.secondary:not(:disabled), .share .invite-link { color: var(--green); background: var(--tint); border: 1px solid var(--green); }
+.joining .accent { align-self: center; margin-top: 8px; font-size: 14px; }
+.active-rooms { margin-top: 34px; }
+.active-rooms a { border-bottom: 1px solid var(--line); min-height: 60px; gap: 24px; font-size: 14px; }
+.active-rooms b { color: var(--text); font-size: 16px; }
+.active-rooms span { margin-left: auto; color: var(--green); }
+.waiting { max-width: 650px; }
+.room-title, .share, .seats, .control-note { display: flex; align-items: center; gap: 12px; }
+.room-title { justify-content: space-between; margin-bottom: 18px; }
+.room-title h1 { margin: 0; }
+.exit-room, .waiting summary { color: var(--muted); font-size: 14px; }
+.exit-room:hover, .waiting summary:hover { color: var(--green); }
+.share div { margin-right: auto; }
+.share b { font-size: 28px; user-select: all; }
+.share button { padding-inline: 14px; font-size: 14px; font-weight: 600; }
+.waiting summary { cursor: pointer; padding: 10px 0; }
+.waiting code { display: block; user-select: all; line-height: 1.6; }
+.seats { border-block: 1px solid var(--line); margin: 16px 0 20px; padding-block: 24px; gap: 0; }
+.seat { flex: 1; text-align: center; padding-inline: 10px; }
+.seat + .seat { border-left: 1px solid var(--line); }
+.seat strong { display: block; margin: 8px 0 4px; font-size: 21px; }
+.seat .stone { width: 26px; height: 26px; margin-bottom: 6px; }
+.control-note { justify-content: center; }
+.control-note b { font: bold 18px Consolas, monospace; color: var(--text); }
+.waiting .primary { margin-top: 20px; }
+@media(max-width: 800px) {
+  .lobby { width: min(94%, 550px); margin-top: 22px; }
+  .lobby h1 { margin-bottom: 16px; }
+  .lobby-grid { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .lobby-grid.invited .joining { order: -1; }
+  .lobby fieldset, .lobby .primary { margin-top: 18px; }
+  .duel-art { display: none; }
+  .share { flex-wrap: wrap; gap: 8px; }
+  .share button { flex: 1; padding-inline: 0; gap: 5px; }
+  .share div { flex-basis: 100%; margin-bottom: 6px; }
+  .choices { gap: 5px; }
+  .times button { font-size: clamp(13px, 3.6vw, 17px); }
+  .room-title h1 { margin: 0; }
+  .room-title { margin-bottom: 12px; }
+  .seats { margin-top: 10px; padding-block: 20px; }
+  .seat strong { font-size: 17px; }
+}

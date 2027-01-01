@@ -114,6 +114,8 @@ button:not(:disabled):active { opacity: .8; }
 .actions { color: var(--muted); gap: 16px; }
 .board-link { color: var(--green); justify-content: center; min-width: 44px; }
 .games-link.router-link-active { color: var(--green); }
+.play-link, .games-link { gap: 0; }
+.play-link.router-link-active { color: var(--green); font-weight: 650; }
 .icon { width: 44px; height: 44px; border-radius: 10px; color: var(--muted); }
 .icon svg { width: 21px; height: 21px; }
 .icon:hover, .link-button:hover { color: var(--green); }
@@ -194,17 +196,22 @@ form [role], .center { margin-top: 16px; line-height: 1.6; }
   .account h1 { font-size: 26px; margin-bottom: 18px; }
 }
 @media (max-width: 600px) {
-  .actions { gap: 6px; }
+  .actions { gap: 6px; white-space: nowrap; }
+  .play-link span { display: none; }
+  .top .brand { font-size: 0; gap: 0; }
   .board-link svg { display: none; }
   .status-link { width: 44px; justify-content: center; }
   .status-link span { display: none; }
   .brand { gap: 4px; font-size: 19px; }
   .brand img { width: 28px; height: 28px; }
   .top { width: 94%; }
-  .top:has(.link-button) .brand { font-size: 0; gap: 0; }
-  .top:has(.link-button) .actions { gap: clamp(6px, 2.4vw, 14px); }
+  .top:has(.link-button) .actions { gap: clamp(6px, 1.85vw, 12px); }
   .auth-layout { min-height: calc(100svh - 67px); }
   footer { flex-wrap: wrap; }
+}
+@media (max-width: 380px) {
+  .games-link span { display: none; }
+  .top .actions { font-size: 13px; }
 }
 @media (max-height: 650px) and (max-width: 800px) {
   .art { display: none; }

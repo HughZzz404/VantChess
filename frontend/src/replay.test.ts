@@ -39,7 +39,8 @@ describe('replay', () => {
   it('distinguishes unfinished positions, mates and draws', () => {
     const start = node(0, 'white', 1, null)
     expect(gameResult(start)).toBe('')
-    expect(gameResult({ ...start, termination: 'checkmate', result: '0-1' })).toBe('将死，黑方胜')
-    expect(gameResult({ ...start, termination: 'threefold', result: '1/2-1/2' })).toContain('和棋')
+    expect(gameResult({ ...start, termination: 'checkmate', result: '0-1' })).toBe('对局结束，黑方获胜')
+    expect(gameResult({ ...start, termination: 'timeout', result: '1-0' })).toBe('对局结束，白方获胜')
+    expect(gameResult({ ...start, termination: 'threefold', result: '1/2-1/2' })).toBe('对局结束，和棋')
   })
 })

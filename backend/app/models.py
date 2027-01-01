@@ -66,8 +66,44 @@ class LoginSession(Base):
     expires_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True), index=True)
 
 
+class Room(Record, Base):
+    __tablename__ = "rooms"
+    host_id: Mapped[UUID] = mapped_column(sa.ForeignKey("users.id"))
+    guest_id: Mapped[UUID | None] = mapped_column(sa.ForeignKey("users.id"))
+    key_digest: Mapped[bytes] = mapped_column(unique=True)
+    code: Mapped[str] = mapped_column(sa.Text, unique=True)
+    invite_digest: Mapped[bytes] = mapped_column(unique=True)
+    host_color: Mapped[str] = mapped_column(sa.Text)
+    initial_sec: Mapped[int]
+    increment_sec: Mapped[int]
+    host_ready: Mapped[bool] = mapped_column(server_default=sa.false())
+    guest_ready: Mapped[bool] = mapped_column(server_default=sa.false())
+    state: Mapped[str] = mapped_column(sa.Text, server_default="waiting")
+
+    __table_args__ = (
+        sa.CheckConstraint("host_id <> guest_id", name="ck_rooms_players"),
+        sa.CheckConstraint("host_color IN ('white','black')", name="ck_rooms_color"),
+        sa.CheckConstraint("state IN ('waiting','started','closed')", name="ck_rooms_state"),
+        sa.CheckConstraint(
+            "(initial_sec, increment_sec) IN ((180,0),(300,0),(600,0),(600,5),(900,10))",
+            name="ck_rooms_clock",
+        ),
+    )
+
+    @property
+    def time_control(self) -> str:
+        return f"{self.initial_sec // 60}+{self.increment_sec}"
+
+
 class Game(Record, Base):
     __tablename__ = "games"
+    room_id: Mapped[UUID | None] = mapped_column(sa.ForeignKey("rooms.id"), unique=True)
+    version: Mapped[int] = mapped_column(sa.BigInteger, server_default="0")
+    white_ms: Mapped[int | None] = mapped_column(sa.BigInteger)
+    black_ms: Mapped[int | None] = mapped_column(sa.BigInteger)
+    running_since: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+    ended_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+    reason: Mapped[str | None] = mapped_column(sa.Text)
     source: Mapped[str] = mapped_column(sa.Text)
     initial_fen: Mapped[str] = mapped_column(sa.Text)
     current_fen: Mapped[str] = mapped_column(sa.Text)
@@ -79,6 +115,29 @@ class Game(Record, Base):
     __table_args__ = (
         sa.Index("ix_games_source_status", "source", "status"),
         sa.CheckConstraint("result IN ('1-0','0-1','1/2-1/2','*')", name="ck_games_result"),
+    )
+
+
+class Rematch(Base):
+    """One invitation at a time per finished game, independent of its final version."""
+
+    __tablename__ = "rematches"
+    game_id: Mapped[UUID] = mapped_column(sa.ForeignKey("games.id"), primary_key=True)
+    revision: Mapped[int]
+    offered_by: Mapped[str] = mapped_column(sa.Text)
+    status: Mapped[str] = mapped_column(sa.Text)
+    expires_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True))
+    next_game_id: Mapped[UUID | None] = mapped_column(sa.ForeignKey("games.id"), unique=True)
+
+    __table_args__ = (
+        sa.CheckConstraint("offered_by IN ('white','black')", name="ck_rematches_side"),
+        sa.CheckConstraint(
+            "status IN ('pending','accepted','declined','cancelled','expired')",
+            name="ck_rematches_status",
+        ),
+        sa.CheckConstraint(
+            "(status = 'accepted') = (next_game_id IS NOT NULL)", name="ck_rematches_next"
+        ),
     )
 
 
@@ -104,12 +163,17 @@ class Move(Record, Base):
     san: Mapped[str] = mapped_column(sa.Text)
     fen_after: Mapped[str] = mapped_column(sa.Text)
     active: Mapped[bool] = mapped_column(server_default=sa.true())
+    clock_before: Mapped[dict | None] = mapped_column(JSONB)
+    clock_after: Mapped[dict | None] = mapped_column(JSONB)
+    message_id: Mapped[UUID | None]
+    expected_version: Mapped[int | None] = mapped_column(sa.BigInteger)
 
     __table_args__ = (
         sa.Index(
             "uq_moves_active", "game_id", "ply", unique=True, postgresql_where=sa.text("active")
         ),
         sa.CheckConstraint("ply > 0", name="ck_moves_ply"),
+        sa.UniqueConstraint("game_id", "message_id"),
     )
 
 

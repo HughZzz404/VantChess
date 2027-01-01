@@ -40,11 +40,15 @@ erDiagram
 | `users` | `username text`、`display_name text`、`password_hash text`、`role text`、`status text`、`last_login_at timestamptz?` | 规范化用户名唯一，角色为 user 或 admin，状态为 active 或 disabled |
 | `user_preferences` | `user_id`、`allow_takeback bool`、`theme text`、`board_flipped bool` | 用户唯一，深浅主题取 dark 或 light |
 | `login_sessions` | `user_id`、`token_digest bytea`、`expires_at timestamptz` | 摘要唯一，用户与到期时间各有索引，删除用户时级联删除会话 |
-| `rooms` | `host_id`、`guest_id?`、`code text`、`invite_digest text`、`host_color text`、`initial_sec int`、`increment_sec int`、`host_ready bool`、`guest_ready bool`、`state text` | 邀请摘要唯一，活跃房间号唯一，两个席位不能是同一账号，时限只取五档 |
+| `rooms` | `host_id`、`guest_id?`、`code text`、`invite_digest bytea`、`key_digest bytea`、`host_color text`、`initial_sec int`、`increment_sec int`、`host_ready bool`、`guest_ready bool`、`state text` | 房间号、邀请摘要、含创建者标识的请求键摘要各自唯一。两席不能同账号，时限只取五档，状态为 waiting、started 或 closed |
 
 ## 对局与导入
 
-第 4 周的[棋谱迁移](../backend/migrations/versions/0003_imports.py)创建下表中的导入相关列。房间、棋钟、消息、版本及离线状态等列留到实时对弈阶段。导入时 `source=import`，`status` 按赛果为 finished 或 unknown。完整 Date 按 UTC 当天零点记录，缺失或不完整时留空。棋手姓名按原标签保存，只绑定明确声明参赛的导入者。
+第 4 周的[棋谱迁移](../backend/migrations/versions/0003_imports.py)创建下表中的导入相关列。导入时 `source=import`，`status` 按赛果为 finished 或 unknown。完整 Date 按 UTC 当天零点记录，缺失或不完整时留空。棋手姓名按原标签保存，只绑定明确声明参赛的导入者。
+
+第 5 周的[对弈迁移](../backend/migrations/versions/0004_play.py)增加房间、版本、棋钟、终局和消息去重字段。平台对局使用 `source=platform`，状态从 playing 变为 finished。行棋方由当前 FEN 给出，双钟存储计时基准时刻的毫秒数。降级仅在临时库复验，存在平台棋局时脚本拒绝回退。下表中的 pending、last_action_ids 和 offline_since 属于后续计划。
+
+[再战迁移](../backend/migrations/versions/0005_rematch.py)新增 `rematches`。原局外键 `game_id` 为主键，`offered_by` 限白方或黑方，`revision` 随邀请状态递增，`expires_at` 存到期时刻。仅 `status=accepted` 时新局外键 `next_game_id` 非空且唯一。接受时在同一事务中创建新房间、棋局和参赛席位。回退会移除邀请记录及再战关联。
 
 `game_imports` 另存 `headers jsonb`，保留原 PGN 的标签和原文。外部单独传入的 FEN 作为 `games.initial_fen` 保存。每份导入有独立的 game_id。按 owner_id、created_at 和 id 索引最近导入，按 owner_id 和 fingerprint 唯一约束去重。确认时锁定当前用户并重查指纹。幂等回执表 `import_receipts` 以 owner_id、key_digest 联合唯一，保存批次与参数的摘要 request_digest 和结果 response。降级会移除五张新表及所存棋谱，仅在临时库测试。
 
@@ -52,7 +56,7 @@ erDiagram
 | --- | --- | --- |
 | `games` | `room_id?`、`source text`、`initial_fen text`、`current_fen text`、`version bigint`、`status text`、`result text`、`reason text?`、`white_ms bigint?`、`black_ms bigint?`、`running_since timestamptz?`、`played_at timestamptz?`、`ended_at timestamptz?`、`time_control text?`、`pending jsonb`、`last_action_ids jsonb` | 非空房间唯一，来源与状态组合索引。赛果限 1-0、0-1、1/2-1/2 或星号。导入棋局的用时可未知 |
 | `game_players` | `game_id`、`color text`、`user_id?`、`name_in_record text?`、`offline_since timestamptz?` | 棋局与颜色唯一，同局同一非空账号只占一个席位。按用户、棋局索引 |
-| `moves` | `game_id`、`ply int`、`uci text`、`san text`、`fen_after text`、`clock_before jsonb?`、`clock_after jsonb?`、`message_id uuid?`、`active bool` | 有效主线上棋局与 ply 唯一。非空消息编号按棋局去重，撤销的记录保留且不再参与主线 |
+| `moves` | `game_id`、`ply int`、`uci text`、`san text`、`fen_after text`、`clock_before jsonb?`、`clock_after jsonb?`、`message_id uuid?`、`expected_version bigint?`、`active bool` | 有效主线上棋局与 ply 唯一。非空消息编号按棋局去重，记录提交时的预期版本。撤销的记录保留且不再参与主线 |
 | `game_imports` | `owner_id`、`game_id`、`raw_pgn text`、`side text`、`fingerprint text`、`batch_id uuid` | 归属可选 white、black、study。导入者与指纹联合唯一，同一批次按盘选择 |
 
 `ply` 对实际主线从 1 递增，0 代表起始位置。自定义 FEN 的全回合号、行棋色从 FEN 读取。恢复局面须保留历史，单个 FEN 无法说明此前重复次数。悔棋用最早撤回那步的 `clock_before`，记录已消耗本步思考时间、尚未加秒的双方余时。`version` 每次提交状态变化递增，即使主线缩短亦然。

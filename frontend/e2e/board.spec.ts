@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { lastSoundGap, observeAudio, sounds } from './moveAudio'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const status = (page: Page) => page.getByRole('status')
@@ -173,7 +174,37 @@ test('free play handles drag, rejection, failed validation, retry and changing a
   await expect(page.locator('.move-row button')).toHaveCount(2)
 })
 
+test('sound settings preview every cue, remember mute and only sound new replay steps', async ({ page }, info) => {
+  await observeAudio(page)
+  await page.goto('/board')
+  await button(page, '棋子音效').click()
+  const dialog = page.getByRole('dialog', { name: '棋子音效' })
+  await expect(dialog).toBeVisible()
+  expect(await sounds(page)).toEqual([])
+  await button(page, '沉稳').click()
+  for (const name of ['落子', '吃子', '易位', '将军', '将杀', '对局结束']) await button(page, name).click()
+  expect(await sounds(page)).toEqual([90, 90, 130, 175, 160, 340, 920])
+  await page.screenshot({ path: info.outputPath('sound-settings.png') })
+  await page.getByRole('switch', { name: '启用音效' }).click()
+  await button(page, '完成').click()
+  await page.reload()
+  await button(page, '上一步').click()
+  await button(page, '下一步').click()
+  expect(await sounds(page)).toEqual([])
+  await button(page, '棋子音效').click()
+  await expect(button(page, '沉稳')).toHaveAttribute('aria-pressed', 'true')
+  await expect(button(page, '将杀')).toBeDisabled()
+  await expect(button(page, '对局结束')).toBeDisabled()
+  await page.getByRole('switch', { name: '启用音效' }).click()
+  await button(page, '完成').click()
+  await button(page, '上一步').click()
+  await button(page, '下一步').click()
+  await button(page, 'O-O').click()
+  expect(await sounds(page)).toEqual([90, 175])
+})
+
 test('mate stops play and rewinding restores the last legal position', async ({ page }) => {
+  await observeAudio(page)
   await page.goto('/board')
   await button(page, '新棋局').click()
   await expect(status(page)).toContainText('起始局面')
@@ -183,7 +214,9 @@ test('mate stops play and rewinding restores the last legal position', async ({ 
     await field.press('Enter')
     await expect(selected(page)).toHaveText(san)
   }
-  await expect(status(page)).toContainText('将死，黑方胜')
+  await expect(status(page)).toHaveText('对局结束，黑方获胜')
+  expect(await sounds(page)).toEqual([90, 90, 90, 340, 920])
+  expect(await lastSoundGap(page)).toBeGreaterThanOrEqual(59)
   await expect(field).toHaveCount(0)
   await expect(page.locator('square.check:visible')).toHaveCount(1)
   await button(page, '上一步').click()
@@ -191,7 +224,45 @@ test('mate stops play and rewinding restores the last legal position', async ({ 
   await expect(page.locator('square.check:visible')).toHaveCount(0)
   await expect(status(page)).toContainText('轮到黑方')
   await button(page, '下一步').click()
-  await expect(status(page)).toContainText('0-1')
+  await expect(status(page)).toHaveText('对局结束，黑方获胜')
+  expect(await sounds(page)).toEqual([90, 90, 90, 340, 920, 90, 340])
+  await button(page, '复盘').click()
+  await expect(status(page)).toContainText('起始局面')
+  await button(page, '跳到末步').click()
+  await button(page, '新对局').click()
+  await expect(button(page, '前往在线对弈')).toBeVisible()
+  await button(page, '取消').click()
+  await button(page, '重来一局').click()
+  await button(page, '确认重开').click()
+  await expect(status(page)).toContainText('起始局面')
+  await expect(button(page, '下一步')).toBeDisabled()
+})
+
+test('a repetition draw rings after the final move and respects mute on a new game', async ({ page }) => {
+  await observeAudio(page)
+  await page.goto('/board')
+  await button(page, '新棋局').click()
+  const field = page.getByLabel('输入着法坐标')
+  const cycle = ['g1f3', 'g8f6', 'f3g1', 'f6g8']
+  for (const muted of [false, true]) {
+    await expect(status(page)).toContainText('起始局面')
+    if (muted) {
+      await button(page, '棋子音效').click()
+      await page.getByRole('switch', { name: '启用音效' }).click()
+      await button(page, '完成').click()
+    }
+    for (const uci of [...cycle, ...cycle]) {
+      await field.fill(uci)
+      await field.press('Enter')
+    }
+    await expect(status(page)).toHaveText('对局结束，和棋')
+    expect(await sounds(page)).toEqual([...Array(8).fill(90), 920])
+    if (!muted) {
+      expect(await lastSoundGap(page)).toBeGreaterThanOrEqual(59)
+      await button(page, '重来一局').click()
+      await button(page, '确认重开').click()
+    }
+  }
 })
 
 test('guest boards are independent and recover from a failed initial request', async ({ page, browser }) => {

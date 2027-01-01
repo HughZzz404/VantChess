@@ -51,6 +51,7 @@
   --pad: clamp(16px, 1.7vw, 24px);
 }
 .score-head { justify-content: space-between; padding: var(--pad) var(--pad) 18px; }
+.score-head .state { margin-left: 0; }
 .practice h1 { font-size: 25px; font-weight: 650; margin: 0; }
 .practice .new-line { gap: 4px; padding: 0 12px; color: var(--green); border: 1px solid var(--border); }
 .examples { margin-inline: var(--pad); display: flex; padding: 4px; gap: 2px; background: var(--page); border-radius: 11px; }
@@ -90,6 +91,17 @@
 .move-entry button:disabled { opacity: 1; background: var(--line); color: var(--muted); }
 .move-entry input::placeholder { font-family: "Microsoft YaHei", sans-serif; }
 .move-entry .error { margin-top: 10px; }
+.finished [role=status] { color: var(--text); font-size: 18px; font-weight: 600; }
+.end-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-top: 14px; }
+.end-actions > * {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  border-radius: 8px; font-size: 14px; font-weight: 600;
+}
+.end-actions .again { grid-column: 1 / -1; }
+.end-actions a.again { background: var(--action); color: var(--on-action); }
+.end-actions a.again:hover { background: var(--green); }
+.end-actions .secondary { border: 1px solid var(--border); background: transparent; color: var(--text); }
+.end-actions .secondary:hover:not(:disabled) { background: var(--soft); color: var(--green); }
 .board-dialog {
   background: var(--panel); color: var(--text); width: min(340px, 90%);
   border: 1px solid var(--border); padding: 24px; border-radius: 14px;
@@ -104,6 +116,7 @@
     grid-template-columns: minmax(0, 1fr); width: min(94%, 576px); margin-top: 8px; gap: 18px;
   }
   .scoresheet { height: auto; }
+  .scoresheet .finished { order: -1; border-top: 0; border-bottom: 1px solid var(--line); }
   .move-list { flex: auto; max-height: 285px; }
   .player { min-height: 44px; }
   .transport { margin-top: 0; }
