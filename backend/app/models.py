@@ -104,6 +104,8 @@ class Game(Record, Base):
     running_since: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
     ended_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
     reason: Mapped[str | None] = mapped_column(sa.Text)
+    takeback_offer: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
+    draw_offer: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
     source: Mapped[str] = mapped_column(sa.Text)
     initial_fen: Mapped[str] = mapped_column(sa.Text)
     current_fen: Mapped[str] = mapped_column(sa.Text)
@@ -147,12 +149,31 @@ class GamePlayer(Record, Base):
     color: Mapped[str] = mapped_column(sa.Text)
     user_id: Mapped[UUID | None] = mapped_column(sa.ForeignKey("users.id"))
     name_in_record: Mapped[str | None] = mapped_column(sa.Text)
+    offline_since: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+    left_explicitly: Mapped[bool] = mapped_column(server_default=sa.false())
+    takeback_refusals: Mapped[int] = mapped_column(server_default="0")
+    retry_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
 
     __table_args__ = (
         sa.UniqueConstraint("game_id", "color"),
         sa.UniqueConstraint("user_id", "game_id"),
         sa.CheckConstraint("color IN ('white','black')", name="ck_game_players_color"),
+        sa.CheckConstraint("takeback_refusals BETWEEN 0 AND 10", name="ck_takeback_refusals"),
     )
+
+
+class GameAction(Base):
+    """Successful non-move commands, retained even after an offer disappears."""
+
+    __tablename__ = "game_actions"
+    game_id: Mapped[UUID] = mapped_column(sa.ForeignKey("games.id"), primary_key=True)
+    message_id: Mapped[UUID] = mapped_column(primary_key=True)
+    color: Mapped[str] = mapped_column(sa.Text)
+    expected_version: Mapped[int] = mapped_column(sa.BigInteger)
+    kind: Mapped[str] = mapped_column(sa.Text)
+    payload: Mapped[dict] = mapped_column(JSONB)
+
+    __table_args__ = (sa.UniqueConstraint("game_id", "expected_version"),)
 
 
 class Move(Record, Base):

@@ -2,15 +2,16 @@
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import ChessBoard from './ChessBoard.vue'
+import LiveActions from './LiveActions.vue'
 import SoundControl from './SoundControl.vue'
 import { colors, controlLabel } from './play'
-import { gameResult } from './replay'
+import { endings, gameResult } from './replay'
 import { useLive } from './useLive'
 import './board.css'
 
 const id = String(useRoute().params.id)
 const { game, clock, canMove, pending, promotion, connection, error, input, reconnect, move,
-  rematch, requestRematch } = useLive(id)
+  rematch, requestRematch, send, serverNow, version } = useLive(id)
 const offered = computed(() => rematch.value.offered_by === game.value?.color)
 const canRespond = computed(() => !pending.value && connection.value === '已连接')
 const invitation = computed(() => {
@@ -44,13 +45,17 @@ function promote(piece: string) {
 </script>
 
 <template>
-  <main v-if="game" class="practice live">
+  <main v-if="game" class="practice live" :data-version="version">
     <section class="board-column" aria-label="对弈棋盘">
       <div v-for="(label, side) in colors" :key="side" class="player"
         :class="{ far: side === (flipped ? 'white' : 'black') }">
         <i class="side-token" :class="side"></i>
         <b :title="game.players[side]">{{ game.players[side] }}</b>
         <span class="identity">{{ label }}{{ side === game.color ? ' · 我' : '' }}</span>
+        <span v-if="side !== game.color && game.status === 'playing' && game.presence && connection === '已连接'"
+          class="peer-state state" :class="game.presence[side].online ? 'ok' : 'error'">
+          {{ game.presence[side].online ? '在线' : '离线' }}
+        </span>
         <span class="clock" role="timer" :aria-label="label + '剩余时间'"
           :class="{ ticking: game.status === 'playing' && game.turn === side }">{{ clock(side) }}</span>
       </div>
@@ -83,17 +88,22 @@ function promote(piece: string) {
           <p>{{ game.status === 'playing' ? '白方先行，棋钟已启动' : '没有着法' }}</p>
         </div>
       </div>
-      <div class="move-entry" :class="{ finished: game.status === 'finished' }">
+      <div class="move-entry" :class="{ finished: game.status !== 'playing' }">
         <p role="status" aria-atomic="true">
           <template v-if="game.status === 'finished'">{{ gameResult(game) }}</template>
+          <template v-else-if="game.status === 'aborted'">对局已中止，不计入战绩</template>
           <template v-else-if="connection !== '已连接'">同步局面后可继续行棋，棋钟仍在运行</template>
-          <template v-else-if="pending">正在确认着法…</template>
+          <template v-else-if="pending">正在确认…</template>
           <template v-else>
             <strong :class="{ error: game.check }">{{ game.check ? '将军 · ' : '' }}{{ game.turn === game.color ? '轮到你行棋' : '等待对手行棋' }}</strong>
             <span>第 {{ game.ply }} 步</span>
           </template>
         </p>
-        <template v-if="game.status === 'finished'">
+        <div v-if="game.status === 'aborted'" class="end-actions">
+          <RouterLink class="again" to="/play">新对局</RouterLink>
+        </div>
+        <template v-else-if="game.status === 'finished'">
+          <p v-if="game.termination" class="rematch-note">{{ endings[game.termination] }} · {{ game.result }}</p>
           <p v-if="invitation" class="rematch-note" aria-live="polite">{{ invitation }}</p>
           <div class="end-actions">
             <RouterLink v-if="rematch.next_game_id" class="again" :to="'/games/' + rematch.next_game_id + '/play'">进入再战</RouterLink>
@@ -112,12 +122,14 @@ function promote(piece: string) {
             <RouterLink class="secondary" :to="'/games/' + id + '/review'">复盘</RouterLink>
           </div>
         </template>
-        <button v-else-if="connection === '连接失败'" @click="reconnect">重新连接</button>
-        <form v-else @submit.prevent="move(input)">
-          <input v-model="input" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="5"
-            :disabled="!canMove" aria-label="输入着法坐标" placeholder="输入坐标，如 e2e4" @input="error = ''" />
-          <button :disabled="!canMove || !input.trim()">走棋</button>
-        </form>
+        <LiveActions v-else :game="game" :ready="canRespond" :now="serverNow" :version="version" @send="send">
+          <button v-if="connection === '连接失败' || connection === '网络已断开'" class="retry" @click="reconnect">重新连接</button>
+          <form @submit.prevent="move(input)">
+            <input v-model="input" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="5"
+              :disabled="!canMove" aria-label="输入着法坐标" placeholder="输入坐标，如 e2e4" @input="error = ''" />
+            <button :disabled="!canMove || !input.trim()">走棋</button>
+          </form>
+        </LiveActions>
         <p v-if="error || hint" role="alert" class="error">{{ error || hint }}</p>
       </div>
     </section>
@@ -144,12 +156,14 @@ function promote(piece: string) {
 .live .player b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .live .side-token, .identity, .clock { flex: none; }
 .identity { color: var(--muted); font-size: 13px; font-weight: 400; }
+.live .peer-state { margin-left: 0; font-size: 12px; font-weight: 500; flex: none; gap: 4px; }
 .clock {
   margin-left: auto; font: bold 27px/1.2 Consolas, monospace; font-variant-numeric: tabular-nums;
   padding: 5px 12px; min-width: 122px; border-radius: 8px; background: var(--panel); text-align: center;
 }
 .clock.ticking { color: var(--on-action); background: var(--action); }
-.live .scoresheet { height: calc(var(--size) + 120px); }
+.live .scoresheet { min-height: calc(var(--size) + 120px); height: auto; }
+.live .move-list { flex: 1 1 0; min-height: 80px; }
 .live .score-head { padding-bottom: 6px; }
 .live .flip { -webkit-tap-highlight-color: transparent; }
 .match-meta { display: flex; align-items: center; gap: 7px; padding: 0 var(--pad) 12px; color: var(--muted); font-size: 13px; }
@@ -160,15 +174,18 @@ function promote(piece: string) {
 .live .move-entry p { display: flex; align-items: center; justify-content: space-between; }
 .live .move-entry strong { font-family: inherit; font-weight: 600; }
 .live .move-entry .error { color: var(--danger); }
+.live .move-entry .retry { width: 100%; }
 .live .rematch-note { margin-top: 5px; font-size: 13px; color: var(--muted); }
 @media(max-width: 860px) {
   .live { gap: 8px; }
-  .live .scoresheet { height: auto; }
+  .live .scoresheet { min-height: 0; }
   .live .player { min-height: 49px; gap: 7px; }
   .clock { font-size: 22px; min-width: 100px; padding: 4px 8px; }
   .live .score-head { padding-block: 12px 0; }
   .live .match-meta { padding-bottom: 4px; }
-  .live .move-list { min-height: 58px; max-height: 148px; }
+  .live .move-list { flex: auto; min-height: 58px; max-height: 148px; }
+  .live .move-entry:not(.finished) { order: 1; padding-block: 12px; }
+  .live .move-heading, .live .move-list { order: 2; }
   .live .empty-score { padding: 10px; }
   .live .empty-score img { display: none; }
 }

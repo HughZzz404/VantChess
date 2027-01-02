@@ -14,4 +14,4 @@ services:
       - "127.0.0.1:${REDIS_PORT:-16379}:6379"
   web:
     ports: !override
-      - "127.0.0.1:18080:80"
+      - "${VANTCHESS_TEST_WEB_HOST:-127.0.0.1}:18080:80"

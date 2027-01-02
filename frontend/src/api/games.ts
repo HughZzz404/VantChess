@@ -38,6 +38,7 @@ export interface Game extends Score {
 }
 
 export interface Review extends Score {
+  termination?: Position['termination']
   positions: Position[]
   id?: string
   side?: Side

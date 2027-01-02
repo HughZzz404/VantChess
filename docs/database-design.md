@@ -46,7 +46,11 @@ erDiagram
 
 第 4 周的[棋谱迁移](../backend/migrations/versions/0003_imports.py)创建下表中的导入相关列。导入时 `source=import`，`status` 按赛果为 finished 或 unknown。完整 Date 按 UTC 当天零点记录，缺失或不完整时留空。棋手姓名按原标签保存，只绑定明确声明参赛的导入者。
 
-第 5 周的[对弈迁移](../backend/migrations/versions/0004_play.py)增加房间、版本、棋钟、终局和消息去重字段。平台对局使用 `source=platform`，状态从 playing 变为 finished。行棋方由当前 FEN 给出，双钟存储计时基准时刻的毫秒数。降级仅在临时库复验，存在平台棋局时脚本拒绝回退。下表中的 pending、last_action_ids 和 offline_since 属于后续计划。
+第 5 周的[对弈迁移](../backend/migrations/versions/0004_play.py)增加房间、版本、棋钟、终局和消息去重字段。平台对局使用 `source=platform`，状态从 playing 变为 finished 或 aborted。行棋方由当前 FEN 给出，双钟存储计时基准时刻的毫秒数。降级仅在临时库复验，存在平台棋局时脚本拒绝回退。第 6 周的[裁决迁移](../backend/migrations/versions/0006_adjudication.py)新增以下字段和回执表。若已有协商或裁决回执，迁移拒绝降级。
+
+- `games.takeback_offer` 和 `draw_offer` 保存申请编号与发起颜色，悔棋另存目标步数。无待处理申请时为空。
+- `game_players` 按席位记录离线时间、是否明确离开、拒绝或取消次数（上限 10）和冷却截止时刻。重连清除离线标记，接受悔棋后双方冷却归零。
+- `game_actions` 以 `(game_id, message_id)` 为主键，`(game_id, expected_version)` 唯一。保存成功的协商、中止、认输和裁决命令，记录颜色、类型及 JSON 参数。落子仍用 `moves` 回执，两个表在同一棋局行锁下交叉检查编号。
 
 [再战迁移](../backend/migrations/versions/0005_rematch.py)新增 `rematches`。原局外键 `game_id` 为主键，`offered_by` 限白方或黑方，`revision` 随邀请状态递增，`expires_at` 存到期时刻。仅 `status=accepted` 时新局外键 `next_game_id` 非空且唯一。接受时在同一事务中创建新房间、棋局和参赛席位。回退会移除邀请记录及再战关联。
 
@@ -54,8 +58,8 @@ erDiagram
 
 | 表 | 主要字段 | 约束及索引 |
 | --- | --- | --- |
-| `games` | `room_id?`、`source text`、`initial_fen text`、`current_fen text`、`version bigint`、`status text`、`result text`、`reason text?`、`white_ms bigint?`、`black_ms bigint?`、`running_since timestamptz?`、`played_at timestamptz?`、`ended_at timestamptz?`、`time_control text?`、`pending jsonb`、`last_action_ids jsonb` | 非空房间唯一，来源与状态组合索引。赛果限 1-0、0-1、1/2-1/2 或星号。导入棋局的用时可未知 |
-| `game_players` | `game_id`、`color text`、`user_id?`、`name_in_record text?`、`offline_since timestamptz?` | 棋局与颜色唯一，同局同一非空账号只占一个席位。按用户、棋局索引 |
+| `games` | `room_id?`、`source text`、`initial_fen text`、`current_fen text`、`version bigint`、`status text`、`result text`、`reason text?`、`white_ms bigint?`、`black_ms bigint?`、`running_since timestamptz?`、`played_at timestamptz?`、`ended_at timestamptz?`、`time_control text?`、`takeback_offer jsonb?`、`draw_offer jsonb?` | 非空房间唯一，来源与状态组合索引。赛果限 1-0、0-1、1/2-1/2 或星号。导入棋局的用时可未知 |
+| `game_players` | `game_id`、`color text`、`user_id?`、`name_in_record text?`、`offline_since timestamptz?`、`left_explicitly bool`、`takeback_refusals int`、`retry_at timestamptz?` | 棋局与颜色唯一，同局同一非空账号只占一个席位。按用户、棋局索引 |
 | `moves` | `game_id`、`ply int`、`uci text`、`san text`、`fen_after text`、`clock_before jsonb?`、`clock_after jsonb?`、`message_id uuid?`、`expected_version bigint?`、`active bool` | 有效主线上棋局与 ply 唯一。非空消息编号按棋局去重，记录提交时的预期版本。撤销的记录保留且不再参与主线 |
 | `game_imports` | `owner_id`、`game_id`、`raw_pgn text`、`side text`、`fingerprint text`、`batch_id uuid` | 归属可选 white、black、study。导入者与指纹联合唯一，同一批次按盘选择 |
 
@@ -77,7 +81,7 @@ erDiagram
 ## 事务与查询约束
 
 1. 加入或准备时锁定房间。重复准备只能产生一个平台棋局及两个席位。
-2. 落子、悔棋和裁决按棋局串行校验版本。落子和棋钟同事务提交，旧请求按消息编号或过期版本处理。终局与自动分析的待调度任务同时入库。
+2. 落子、悔棋和裁决按棋局串行校验版本。落子和棋钟同事务提交，旧请求按消息编号或过期版本处理。终局只写一次。自动分析任务留待后续阶段。
 3. 计算进度写任务记录。完成时提交整局报告、单步分析、标签和任务关联，成功后才允许读取报告。重试按任务编号核对已有结果。
 4. 先按棋局选有效报告，再按本方着法聚合。深度优先，同档取最近完成版本。关联标签前先按着法去重，避免一手棋多次计分。画像最后按对弈日期取统计窗口。
 5. 初始迁移按账号 → 房间和对局 → 分析 → 训练的依赖顺序创建。空库升级、回退、再升级使用隔离测试库验证，保留一局含悔棋、一局含多个报告及一盘学习棋谱作为回归样例。

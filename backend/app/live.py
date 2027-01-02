@@ -1,7 +1,7 @@
 """Server-authoritative moves and clocks. Only committed states leave this module."""
 
 from collections import Counter
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
@@ -10,10 +10,21 @@ from pydantic import Field, StrictInt, TypeAdapter, ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import rematch
+from app import presence, rematch
 from app.accounts import Input, lookup
+from app.adjudication import (
+    Action,
+    Claim,
+    Command,
+    Response,
+    adjudicate,
+    clocks,
+    decline_by_move,
+    expire,
+    finish,
+)
 from app.board import position
-from app.models import Game, GamePlayer, Move, Rematch, Room
+from app.models import Game, GameAction, GamePlayer, Move, Rematch, Room
 from app.rematch import RematchCommand
 
 
@@ -21,10 +32,8 @@ class Coordinate(Input):
     uci: str = Field(min_length=4, max_length=5)
 
 
-class Play(Input):
+class Play(Command):
     type: Literal["move"]
-    id: UUID
-    expected_version: StrictInt = Field(ge=0)
     data: Coordinate
 
 
@@ -48,59 +57,39 @@ class Ping(Input):
     data: PingData
 
 
-commands = TypeAdapter(Play | Sync | Ping | RematchCommand)
+commands = TypeAdapter(Play | Action | Response | Claim | Sync | Ping | RematchCommand)
 
 
-def clocks(game: Game, now: datetime) -> dict[str, int]:
-    remaining = {"white_ms": game.white_ms, "black_ms": game.black_ms}
-    if game.running_since:
-        key = "white_ms" if game.current_fen.split()[1] == "w" else "black_ms"
-        elapsed = (now - game.running_since) // timedelta(milliseconds=1)
-        remaining[key] = max(0, remaining[key] - max(0, elapsed))
-    return remaining
-
-
-def finish(game: Game, result: str, reason: str, now: datetime):
-    game.result = result
-    game.reason = reason
-    game.ended_at = now
-    game.status = "finished"
-    game.running_since = None
-
-
-def expire(game: Game, now: datetime) -> bool:
-    if game.status != "playing":
-        return False
-    times = clocks(game, now)
-    if min(times.values()) > 0:
-        return False
-    board = chess.Board(game.current_fen)
-    result = "0-1" if board.turn else "1-0"
-    if board.has_insufficient_material(not board.turn):
-        result = "1/2-1/2"
-    budget = game.white_ms if board.turn else game.black_ms
-    finish(game, result, "timeout", game.running_since + timedelta(milliseconds=budget))
-    game.white_ms, game.black_ms = times["white_ms"], times["black_ms"]
-    game.version += 1
-    return True
-
-
-def play(db: Session, game: Game, color: str, command: Play, now: datetime) -> str:
-    # Hold the game row lock from receipt lookup through version and clock update.
+def previous_reply(db: Session, game: Game, color: str, command: Command) -> str | None:
+    # Also check inactive moves, since undo never releases a message ID.
+    action = db.get(GameAction, (game.id, command.id))
+    if action:
+        same = (action.kind, action.color, action.expected_version, action.payload) == (
+            command.type,
+            color,
+            command.expected_version,
+            command.data.model_dump(mode="json"),
+        )
+        return "snapshot" if same else "ID_CONFLICT"
     previous = db.scalar(select(Move).where(Move.game_id == game.id, Move.message_id == command.id))
     if previous:
         mover = "white" if previous.ply % 2 else "black"
-        if (mover, previous.uci, previous.expected_version) == (
+        same = isinstance(command, Play) and (mover, previous.uci, previous.expected_version) == (
             color,
             command.data.uci,
             command.expected_version,
-        ):
-            return "snapshot"
-        return "ID_CONFLICT"
+        )
+        return "snapshot" if same else "ID_CONFLICT"
     if game.status != "playing":
         return "GAME_ENDED"
     if command.expected_version != game.version:
         return "STALE_VERSION"
+    return None
+
+
+def play(
+    db: Session, game: Game, seats: dict[str, GamePlayer], color: str, command: Play, now: datetime
+) -> str:
     board = chess.Board(game.current_fen)
     if board.turn != (color == "white"):
         return "NOT_YOUR_TURN"
@@ -132,7 +121,7 @@ def play(db: Session, game: Game, color: str, command: Play, now: datetime) -> s
     game.white_ms, game.black_ms = after["white_ms"], after["black_ms"]
     game.running_since = now
     game.current_fen = node.fen
-    game.version += 1
+    decline_by_move(game, seats, color, now)
     if node.termination:
         finish(game, node.result, node.termination, now)
     return "move.accepted"
@@ -146,6 +135,13 @@ def snapshot(db: Session, game: Game, players: list[GamePlayer], color: str, now
     moves = [{"uci": m.uci, "san": m.san} for m in line]
     return {
         "game_id": str(game.id),
+        "draw": game.draw_offer,
+        "takeback": {
+            **game.takeback_offer,
+            "withdraw": moves[game.takeback_offer["target_ply"] :],
+        }
+        if game.takeback_offer
+        else None,
         "color": color,
         "players": {p.color: p.name_in_record for p in players},
         "time_control": game.time_control,
@@ -171,7 +167,33 @@ class Denied(Exception):
     pass
 
 
-def process(state, game_id: UUID, token: str | None, text: str | None, last: int, last_offer: int):
+def update_kind(db: Session, game: Game, last: int) -> str:
+    """Infer a peer event from committed receipts. Coalesced updates need a full sync."""
+    if last < 0:
+        return "snapshot"
+    if game.version != last + 1:
+        return "snapshot" if game.status == "playing" else "game.ended"
+    action = db.scalar(
+        select(GameAction.kind).where(
+            GameAction.game_id == game.id, GameAction.expected_version == last
+        )
+    )
+    if game.reason == "timeout" or (action and game.status != "playing"):
+        return "game.ended"
+    if action == "takeback.accept":
+        return "snapshot"
+    return action.split(".")[0] + ".changed" if action else "move.accepted"
+
+
+def process(
+    state,
+    game_id: UUID,
+    token: str | None,
+    text: str | None,
+    last: int,
+    last_offer: int,
+    connection: presence.Connection,
+):
     """None text denotes handshake, peer wake-up or periodic session check."""
     command = None
     if text is not None:
@@ -180,27 +202,58 @@ def process(state, game_id: UUID, token: str | None, text: str | None, last: int
         except ValidationError:
             pass
     with Session(state.db) as db, db.begin():
-        user = lookup(db, token, lock=isinstance(command, (Play, RematchCommand)))
+        user = lookup(db, token, lock=isinstance(command, (Command, RematchCommand)))
         if not user:
             raise Denied(4401)
+        game = db.get(Game, game_id, with_for_update=True)
+        if not game or game.source != "platform":
+            raise Denied(4403)
         players = list(db.scalars(select(GamePlayer).where(GamePlayer.game_id == game_id)))
+        seats = {p.color: p for p in players}
         color = next((p.color for p in players if p.user_id == user.id), None)
         if not color:
-            raise Denied(4403)
-        game = db.get(Game, game_id, with_for_update=True)
-        if game.source != "platform":
             raise Denied(4403)
         now = state.now()
         original = game.version
         expire(game, now)
+        presence_changed = False
+        allowed = False
+        if game.status == "playing":
+            connection.color = color
+            connection.connected.add(connection)
+            presence_changed = presence.reconcile(connection, players, now)
+            allowed = presence.takeback_allowed(db, players)
         offer = db.get(Rematch, game_id) if game.status == "finished" else None
         revision = offer.revision if offer else 0
         if offer and offer.status == "pending" and now >= offer.expires_at:
             offer.status = "expired"
             offer.revision += 1
         kind = "snapshot"
-        if isinstance(command, Play):
-            kind = play(db, game, color, command, now)
+        if isinstance(command, Command):
+            previous = previous_reply(db, game, color, command)
+            if previous:
+                kind = previous
+            elif command.type == "leave":
+                connection.leaving = True
+                kind = "leaving"
+            else:
+                if isinstance(command, Play):
+                    kind = play(db, game, seats, color, command, now)
+                else:
+                    kind = adjudicate(db, game, seats, color, command, now, allowed)
+                    if not kind.isupper():
+                        db.add(
+                            GameAction(
+                                game_id=game.id,
+                                message_id=command.id,
+                                color=color,
+                                expected_version=command.expected_version,
+                                kind=command.type,
+                                payload=command.data.model_dump(mode="json"),
+                            )
+                        )
+                if not kind.isupper():
+                    game.version += 1
         elif isinstance(command, RematchCommand):
             if game.status != "finished":
                 kind = "GAME_NOT_FINISHED"
@@ -213,30 +266,42 @@ def process(state, game_id: UUID, token: str | None, text: str | None, last: int
             kind = "pong"
         elif text is not None and command is None:
             kind = "INVALID_MESSAGE"
-        elif text is None and last >= 0:
-            if last == game.version:
-                if not offer or last_offer == offer.revision:
-                    return None, False
+        elif text is None:
+            if last != game.version:
+                kind = update_kind(db, game, last)
+            elif offer and last_offer != offer.revision:
                 kind = "rematch.changed"
-            elif game.reason == "timeout" or (
-                game.status == "finished" and game.version > last + 1
+            elif game.status == "playing" and connection.sent != presence.describe(
+                game, players, allowed
             ):
-                kind = "game.ended"
-            elif game.version == last + 1:
-                kind = "move.accepted"
-        event = {"version": game.version, "server_ms": int(now.timestamp() * 1000)}
+                kind = "presence.changed"
+            else:
+                return None, presence_changed
+        event = {"version": game.version, "server_ms": presence.milliseconds(now)}
         if command and command.id:
             event["reply_to"] = str(command.id)
         if kind == "pong":
             data = {**command.data.model_dump(), **clocks(game, now)}
-        elif kind == "rematch.changed":
+            if game.status == "playing" and connection.sent.get("takeback_allowed") != allowed:
+                data["takeback_allowed"] = allowed
+                connection.sent["takeback_allowed"] = allowed
+        elif kind in ("rematch.changed", "leaving"):
             data = {}
         elif kind.isupper():
             data = {"code": kind, "sync_required": kind == "STALE_VERSION" or last != game.version}
+            if kind == "STALE_VERSION":
+                data["current"] = snapshot(db, game, players, color, now)
             kind = "error"
         else:
             data = snapshot(db, game, players, color, now)
+            if game.status == "playing":
+                connection.sent = presence.describe(game, players, allowed)
+                data.update(connection.sent)
         if game.status == "finished":
             data["rematch"] = rematch.describe(offer)
-        changed = game.version != original or bool(offer and offer.revision != revision)
+        changed = (
+            presence_changed
+            or game.version != original
+            or bool(offer and offer.revision != revision)
+        )
         return {**event, "type": kind, "data": data}, changed

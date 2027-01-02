@@ -114,6 +114,16 @@ def test_automatic_draw_counts_actual_positions(client):
     )
 
 
+def test_frozen_pawns_require_both_kings_to_be_cut_off(client):
+    start = "7k/8/8/p1p1p1p1/P1P1P3/6P1/8/K7 w - - 0 1"
+    assert line(client, "g3g4", start)[-1]["termination"] == "dead_position"
+    # An open h-file lets either king reach the other side of the wall.
+    gap = "7k/8/8/p1p1p3/P1P1P3/8/8/K7 w - - 0 1"
+    assert line(client, fen=gap)[0]["termination"] is None
+    capture = "7k/8/8/ppp1p1p1/PPP1P1P1/8/8/K7 w - - 0 1"
+    assert "a4b5" in line(client, fen=capture)[0]["legal_moves"]
+
+
 def test_invalid_input_and_origin(client):
     for fen in ["8/8/8/8/8/8/8/8 w - - 0 1", "bad", "4k3/8/8/8/8/8/8/4K3 w K - 0 1"]:
         response = client.post(URL, json={"moves": [], "initial_fen": fen})

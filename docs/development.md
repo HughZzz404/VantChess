@@ -1,6 +1,6 @@
 # VantChess 本地开发
 
-第 5 周从[在线对弈](http://127.0.0.1:8080/play)创建或加入邀请房间。用普通窗口和无痕窗口分别登录两个账号即可在同机演示。仍可[导入棋谱](http://127.0.0.1:8080/import)、查看[我的棋局](http://127.0.0.1:8080/games)或[练习与回放](http://127.0.0.1:8080/board)。游客可临时校验或回放，保存和导出需登录。
+第 6 周从[在线对弈](http://127.0.0.1:8080/play)创建或加入邀请房间。用普通窗口和无痕窗口分别登录两个账号即可在同机演示。仍可[导入棋谱](http://127.0.0.1:8080/import)、查看[我的棋局](http://127.0.0.1:8080/games)或[练习与回放](http://127.0.0.1:8080/board)。游客可临时校验或回放，保存和导出需登录。
 
 ## 一次启动全部服务
 
@@ -90,6 +90,43 @@ npm.cmd run test:e2e
 ```
 
 默认浏览器测试检查服务状态、练习棋盘和游客导入预览。账号和保存测试会写入数据，仅在隔离环境启用。接口字段见[HTTP 约定](./api-design.md)。
+
+## 第 6 周隔离验收
+
+启动下方第 2 周的独立 Compose 项目，当前迁移为 `0006_adjudication`。用相同的全量命令运行后端、前端、构建和浏览器测试。单独复测第 6 周可在隔离环境健康后从根目录执行以下命令。
+
+```powershell
+Set-Location backend
+$env:VANTCHESS_INTEGRATION = "1"
+uv run --locked pytest -q tests/test_play.py tests/test_adjudication.py tests/test_board.py tests/test_api.py tests/test_migrations.py
+Remove-Item Env:VANTCHESS_INTEGRATION
+Set-Location ../frontend
+npm.cmd test -- src/play.test.ts
+$env:E2E_BASE_URL = "http://127.0.0.1:18080"
+$env:E2E_ACCOUNTS = "1"
+npm.cmd run test:e2e -- play.spec.ts --output=test-results/week6-18080
+Remove-Item Env:E2E_ACCOUNTS, Env:E2E_BASE_URL
+Set-Location ..
+```
+
+用下方第 5 周的 Vite 步骤另测 18173。跨会话测试会生成 `recovery.json` 和截图。重启复验时应保留隔离数据库，先走 1. e4 e5 2. Nf3 Nc6，白方申请悔棋，关闭两个页面，再按下方第 5 周命令重启隔离 API 和 Redis。原地址应恢复申请和四步主线，黑方同意后两端均只剩 e4 e5。实测见[第 6 周记录](./week-6.md)。
+
+### 实体手机与电脑联调
+
+常规部署保持回环地址。仅在可信测试网络内，用临时账号和隔离项目联调。以下命令只将测试 Web 端口绑定到手动指定的电脑局域网 IPv4，数据库和 Redis 仍只绑定本机。服务使用 HTTP，无需使用真实密码或个人棋谱。
+
+```powershell
+$env:VANTCHESS_TEST_WEB_HOST = Read-Host "输入电脑在测试网络中的 IPv4 地址"
+docker compose -p vantchess-test -f compose.yaml -f compose.test.yaml up --build -d --wait
+"http://$($env:VANTCHESS_TEST_WEB_HOST):18080/play"
+```
+
+两台设备均打开输出的同一地址。电脑建房后手机用房间号加入，按[真机复验步骤](./week-6.md#真机复验步骤)记录结果。测试结束可停止隔离项目，临时数据库会清空。清除变量后，下次隔离启动恢复默认本机入口。
+
+```powershell
+docker compose -p vantchess-test -f compose.yaml -f compose.test.yaml stop
+Remove-Item Env:VANTCHESS_TEST_WEB_HOST
+```
 
 ## 第 5 周隔离验收
 

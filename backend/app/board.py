@@ -31,7 +31,14 @@ class Position(BaseModel):
     legal_moves: list[str]
     result: Literal["*", "1-0", "0-1", "1/2-1/2"] = "*"
     termination: (
-        Literal["checkmate", "stalemate", "insufficient_material", "threefold", "fifty_moves"]
+        Literal[
+            "checkmate",
+            "stalemate",
+            "insufficient_material",
+            "dead_position",
+            "threefold",
+            "fifty_moves",
+        ]
         | None
     ) = None
 
@@ -50,6 +57,41 @@ def starting_board(fen: str) -> chess.Board:
             if board.is_valid():
                 return board
     raise RequestError(422, "INVALID_FEN", "起始局面无效，请检查标准 FEN")
+
+
+def locked_pawns(board: chess.Board) -> bool:
+    """Prove a dead pawn ending without guessing from the material count.
+
+    Until the first capture, frozen pawns and their attacks never change. Let each
+    king roam even without the opposing king: if neither can reach a capture in
+    this larger set of squares, no legal sequence can break the wall or give mate.
+    """
+    if not board.pawns or board.occupied != board.pawns | board.kings:
+        return False
+    if board.has_legal_en_passant():
+        return False
+    for side in chess.COLORS:
+        own = board.pieces_mask(chess.PAWN, side)
+        enemy = board.pieces_mask(chess.PAWN, not side)
+        advance = own << 8 if side else own >> 8
+        if advance & ~board.pawns:
+            return False
+        danger = 0
+        for square in chess.scan_forward(enemy):
+            danger |= chess.BB_PAWN_ATTACKS[not side][square]
+        if danger & own:
+            return False
+        visited = 0
+        frontier = board.pieces_mask(chess.KING, side)
+        while frontier:
+            visited |= frontier
+            adjacent = 0
+            for square in chess.scan_forward(frontier):
+                adjacent |= chess.BB_KING_ATTACKS[square]
+            frontier = adjacent & ~(visited | danger | own)
+            if frontier & enemy:
+                return False
+    return True
 
 
 def position(
@@ -75,6 +117,8 @@ def position(
         node.termination = "stalemate"
     elif board.is_insufficient_material():
         node.termination = "insufficient_material"
+    elif locked_pawns(board):
+        node.termination = "dead_position"
     elif seen[key] >= 3:
         node.termination = "threefold"
     elif board.halfmove_clock >= 100:

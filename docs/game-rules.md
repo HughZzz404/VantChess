@@ -14,7 +14,7 @@
 
 游客和登录棋手均可在 `/board` 轮流操作白黑双方。每次新增着法时，服务端从起点重放并校验整条主线。前端只在校验通过后更新着法列表。失败保留原局面。回放使用已验证的逐步局面，翻转只改变观察方向。
 
-练习支持将死、逼和、子力不足、实际第三次重复、实际达到 100 个半回合的判定。子力不足采用 python-chess 的 `is_insufficient_material()`，复杂封锁死局尚未覆盖。练习时可直接回到旧局面试走。替换本人已输入的后续着法时需确认，离开页面或刷新后清空。练习不写入账号历史和统计。
+练习支持将死、逼和、子力不足、实际第三次重复、实际达到 100 个半回合的判定。子力不足采用 python-chess 的 `is_insufficient_material()`，另检测只剩王兵、双方的兵均被锁住且两王都无法突破的死局。练习时可直接回到旧局面试走。替换本人已输入的后续着法时需确认，离开页面或刷新后清空。练习不写入账号历史和统计。
 
 ## 从邀请到终局
 
@@ -27,13 +27,15 @@
 
 第 5 周只在两席已满时允许准备。开局前可取消准备或离开，离开会重置准备状态，留下的棋手保留颜色并可继续邀请。双方准备后立即启动白钟。服务器按受理时刻扣除行棋方耗时，余时大于零且着法合法才发放该步加秒并切换计时方。无效操作不重置起点，刷新、关页和掉线均不暂停计时。时限耗尽后拒绝迟到的着法。定时检查约每秒一次，落子时另行检查是否到期。
 
-目前实战自动判断将死、逼和、子力不足、第三次重复、五十回合及超时。超时对手能否将死采用 python-chess 的 `has_insufficient_material`，复杂封锁局面仍有限制。下文的中止、离线裁决、悔棋及协商终局为第 6 周计划。
+第 6 周起，双方各走一步前可以中止，结果为 `*`，不进完赛列表、复盘、再战或战绩。双方各走一步后，可以认输、提和或申请悔棋。提和方可撤回，对手可同意、拒绝或用合法落子拒绝。提和与悔棋都不会暂停棋钟，同意悔棋会清除旧局面上的提和。终局时固定双钟、清除申请，双方只能查看结果及操作赛后邀请。
+
+子力不足使用 python-chess 的 `is_insufficient_material`，超时和申请胜利时用 `has_insufficient_material` 检查获胜方。只剩王兵时，还检查兵能否推进、互吃或吃过路兵，以及在忽略对方王的条件下，本方王能否绕过兵墙吃兵。两方均不能突破时自动判死局。其他含多种棋子的复杂封锁局面尚不能穷尽。
 
 支持将军、王车易位、吃过路兵和兵升变。将死、认输、超时可结束棋局，支持协议和棋。逼和、死局、同一局面第三次出现，以及双方各连续走满 50 步且期间无人动兵或吃子，均自动判和。超时方通常判负，若另一方无论如何走合法着法都无法将死对手，则判和。上述自动判和条件参考 [FIDE 在线规则第 4.3、5.4 条](https://handbook.fide.com/chapter/OnlineChessRegulations)。首版只支持标准国际象棋。
 
 ## 赛后选择
 
-终局时只提示哪方获胜或和棋。原局的着法、棋钟、赛果与终局原因保留，双方均能复盘。“新对局”返回在线对弈页，可以重新选颜色、时限和对手。
+完赛时显示获胜方或和棋、结束原因和赛果。原局的着法、棋钟、赛果与终局原因保留，双方均能复盘。“新对局”返回在线对弈页，可以重新选颜色、时限和对手。
 
 “重来一局”向原对手发出 60 秒有效的再战邀请。发出邀请与接受邀请分别代表两人准备就绪。仅在原对手接受后创建独立房间和新棋局，双方交换颜色，时限沿用原局，双钟回到初始值，白方开始计时。发起人可以取消，对手可以拒绝。取消、拒绝或到期后均可再发起，同一原局最多开成一盘再战。
 
@@ -43,7 +45,7 @@
 
 双方尚未各走一步时可中止邀请局，不可利用对手离线申请获胜。中止不计战绩。Lichess 将[好友邀请](https://github.com/lichess-org/lila/blob/master/modules/challenge/src/main/ChallengeJoiner.scala#L45)与[受首着自动超时约束的配对来源](https://github.com/lichess-org/lila/blob/master/modules/core/src/main/game/misc.scala#L69-L74)分开处理，参见[开局判定](https://github.com/lichess-org/lila/blob/master/modules/core/src/main/game/Game.scala#L145-L154)。
 
-双方各走过一步后，服务器从检测到棋手离线时计算等待期。断线期间，轮到行棋的一方继续耗时。等待期和棋钟独立运行。
+同一棋手的最后一个对局连接关闭时开始计算离线时间。关页、刷新或网络故障按普通掉线处理，只有确认“离开”并由最后一个连接发出离开信号才用 10 秒。切换标签页不发送离开信号。再次连入即取消该次离线资格。双方各走过一步后才可申请裁决。断线期间，轮到行棋的一方继续耗时。等待期和棋钟独立运行。
 
 | 情形 | 注册棋手的参考等待基准 |
 | --- | --- |
@@ -51,7 +53,7 @@
 | 10+0、10+5、15+10 普通掉线 | 120 秒 |
 | 服务器收到明确的离开信号且已离线 | 10 秒 |
 
-Lichess 按[时限](https://lichess.org/faq#time-controls)确定快慢棋类别。普通掉线时，若离线方按子力差落后至少 4 分，基准减半。此处的子力差与引擎评估无关。Lichess 还会考虑以往消极离局记录，最低等待 10 秒。服务器检测和通知存在间隔，实际显示的倒计时可能更短。参见[基准计算](https://github.com/lichess-org/lila/blob/master/modules/round/src/main/RoundSocket.scala#L274-L295)、[历史行为权重](https://github.com/lichess-org/lila/blob/master/modules/round/src/main/Env.scala#L58-L74)和[离线状态](https://github.com/lichess-org/lila/blob/master/modules/round/src/main/RoundAsyncActor.scala#L41-L76)。
+Lichess 按[时限](https://lichess.org/faq#time-controls)确定快慢棋类别。普通掉线时，若离线方按子力差落后至少 4 分，基准减半。本平台按兵 1、马象 3、车 5、后 9 计算，以当前局面为准，不涉及引擎评估。Lichess 还会考虑以往消极离局记录，最低等待 10 秒。服务器检测和通知存在间隔，实际显示的倒计时可能更短。参见[基准计算](https://github.com/lichess-org/lila/blob/master/modules/round/src/main/RoundSocket.scala#L274-L295)、[历史行为权重](https://github.com/lichess-org/lila/blob/master/modules/round/src/main/Env.scala#L58-L74)和[离线状态](https://github.com/lichess-org/lila/blob/master/modules/round/src/main/RoundAsyncActor.scala#L41-L76)。
 
 - 等待期已满、对手仍离线且轮到对手行棋时，在线方可以申请胜利、申请和棋或继续等。无人申请时不因等待期届满而终局。
 - 服务器处理申请时重新检查棋局状态、行棋方和离线状态。若对手先重连，申请失效。若申请胜利的一方子力不足以将死，则判和。参见[申请资格](https://github.com/lichess-org/lila/blob/master/modules/core/src/main/game/Pov.scala#L45)和[离线裁决](https://github.com/lichess-org/lila/blob/master/modules/round/src/main/RoundAsyncActor.scala#L210-L225)。

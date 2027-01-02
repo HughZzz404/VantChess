@@ -1,7 +1,10 @@
+import time
+from threading import Event
 from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import event
 
 from app.main import create_app
 
@@ -18,6 +21,23 @@ def test_live_does_not_require_database_or_cache(app):
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
     assert UUID(response.headers["x-request-id"]).version == 4
+
+
+def test_shutdown_waits_for_inflight_clock_settlement(app, monkeypatch):
+    started = Event()
+    order = []
+
+    def settling(state):
+        started.set()
+        time.sleep(0.15)
+        order.append("settled")
+        return []
+
+    monkeypatch.setattr("app.game_socket.settle_due", settling)
+    with TestClient(app):
+        event.listen(app.state.db, "engine_disposed", lambda engine: order.append("disposed"))
+        assert started.wait(timeout=3)
+    assert order == ["settled", "disposed"]
 
 
 def test_guest_writes_require_the_same_origin_and_browser_token(app):

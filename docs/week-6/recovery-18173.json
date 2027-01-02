@@ -1,0 +1,13 @@
+{
+  "offlineMs": 3349,
+  "recoveryMs": 86,
+  "version": 3,
+  "turn": "black",
+  "whiteMs": 609069,
+  "blackMs": 601662,
+  "moves": [
+    "e4",
+    "e5",
+    "Nf3"
+  ]
+}

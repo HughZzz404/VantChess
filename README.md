@@ -6,7 +6,7 @@
 
 Design and Implementation of a Web-Based Online Chess Platform and Intelligent Game Analysis System
 
-> 🚧 开发中 · 第 5 周邀请对弈与棋钟已验收。从[在线对弈](http://127.0.0.1:8080/play)创建房间，在无痕窗口用另一个账号通过链接或房间号加入。双方准备后白方先行，赛后可从[我的棋局](http://127.0.0.1:8080/games)回放。
+> 🚧 开发中 · 第 6 周断线重连、悔棋、离线裁决与终局已实现，实体手机与电脑联调待验。从[在线对弈](http://127.0.0.1:8080/play)创建房间，在无痕窗口用另一个账号通过链接或房间号加入。双方准备后白方先行，赛后可从[我的棋局](http://127.0.0.1:8080/games)回放。
 
 [快速启动](#快速启动) · [功能规划](#功能规划) · [技术架构](#技术架构) · [开发进度](#开发进度) · [项目文档](#项目文档)
 
@@ -31,7 +31,9 @@ VantChess 面向初中级国际象棋爱好者，也兼顾初学者。项目以�
 
 ## 界面设计
 
-![VantChess 实时对弈与双钟](docs/week-5/game-dark-1440.png)
+![VantChess 实战悔棋范围与双钟](docs/week-6/takeback-dark-1440.png)
+
+[手机悔棋确认](docs/week-6/takeback-light-360.png) · [离线倒计时](docs/week-6/offline.png) · [手机申请裁决](docs/week-6/claim-light-360.png) · [裁决结果](docs/week-6/verdict.png) · [实时对弈与双钟](docs/week-5/game-dark-1440.png)
 
 [创建房间](docs/week-5/play-dark-1440.png) · [手机准备](docs/week-5/room-light-390.png) · [手机实战](docs/week-5/game-light-360.png) · [将死与回放入口](docs/week-5/mate-dark-1280.png)
 
@@ -125,10 +127,15 @@ XChess/
 - [x] 第 3 周：交互棋盘、服务端棋规验证、着法列表与回放
 - [x] 第 4 周：多盘 PGN、FEN、逐盘校验、归属、保存、回放与标准 PGN 导出
 - [x] 第 5 周：邀请房间、双方准备、实时落子与五档棋钟
-- [ ] 第 6 周：断线重连、协商悔棋、离线裁决及完整终局
+- [x] 第 6 周已实现断线重连、协商悔棋、离线裁决及终局，自动回归通过
+- [ ] 第 6 周实体手机与电脑同局联调
 - [ ] 第 7–10 周：Stockfish、异步分析、着法质量评价及可视化复盘
 - [ ] 第 11–12 周：个人数据中心、训练建议、错题本及管理功能
 - [ ] 第 13–14 周：集成回归、性能与算法实验、论文及答辩
+
+### 第 6 周验收进度（2027-01-02）
+
+双方各走一步前可以中止，之后可以申请悔棋、提和或认输。断线不暂停棋钟，满足条件后由在线方申请裁决。悔棋恢复加秒前的双钟，导出只保留最终主线。认输与接受和棋同时提交时只写入一个赛果。Pytest 106 项、Vitest 23 项通过，Playwright 同一组 23 项在 Nginx 和 Vite 入口均通过。已记录同机网络中断与恢复，尚需[实体手机与电脑复验](docs/week-6.md#真机复验步骤)。详见[第 6 周验收记录](docs/week-6.md)。
 
 ### 第 5 周验收结果（2027-01-01）
 
@@ -175,7 +182,7 @@ XChess/
 | 接口与对弈 | [HTTP API](docs/api-design.md) · [WebSocket 协议](docs/websocket-protocol.md) · [棋规](docs/game-rules.md) |
 | 智能分析 | [分析设计](docs/analysis-design.md) · [算法实验](docs/algorithm-design.md) · [个人复盘](docs/player-review.md) |
 | 界面 | [UI 规范](docs/ui-design.md) · [设计预览](docs/palette-preview.html) |
-| 验收与论文 | [测试计划](docs/test-plan.md) · [验收方案](docs/acceptance.md) · [第 1 周验收](docs/week-1.md) · [第 2 周验收](docs/week-2.md) · [第 3 周验收](docs/week-3.md) · [第 4 周验收](docs/week-4.md) · [第 5 周验收](docs/week-5.md) · [论文大纲](docs/thesis-outline.md) |
+| 验收与论文 | [测试计划](docs/test-plan.md) · [验收方案](docs/acceptance.md) · [第 1 周验收](docs/week-1.md) · [第 2 周验收](docs/week-2.md) · [第 3 周验收](docs/week-3.md) · [第 4 周验收](docs/week-4.md) · [第 5 周验收](docs/week-5.md) · [第 6 周验收](docs/week-6.md) · [论文大纲](docs/thesis-outline.md) |
 | 开发约定 | [领域术语](CONTEXT.md) · [架构决策 ADR](docs/adr/) · [仓库工作指引](AGENTS.md) |
 
 ## 许可

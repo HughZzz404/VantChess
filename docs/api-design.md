@@ -62,7 +62,7 @@ Cookie 名为 `vc_session`，设置 HttpOnly、SameSite=Lax、Path=/，HTTPS 下
 
 - `moves` 必填，按顺序提交 0–512 个标准 UCI 着法。短易位用 `e1g1`，升变带 `q/r/b/n`。可选 `initial_fen` 为六字段标准 FEN，默认标准开局。服务端检查格式和局面有效性，无法从起始 FEN 推断更早的重复历史。
 - 200 返回有序数组，长度为着法数加一。每个节点包含 `ply`、`fen`、`turn`（white 或 black）、`check`、`uci`、`san`、`legal_moves`、`result`、`termination`。第 0 项为起点，着法两字段为 null。后续节点为落子后局面，上例第 5 步为 `exd6`，轮黑方。FEN 保留兵走两格后的目标格，重复判定仅考虑合法的吃过路兵机会。
-- 未结束时结果为 `*`、原因为 null。终局结果为 `1-0`、`0-1` 或 `1/2-1/2`，原因为 `checkmate`、`stalemate`、`insufficient_material`、`threefold` 或 `fifty_moves`，可走列表为空。
+- 未结束时结果为 `*`、原因为 null。终局结果为 `1-0`、`0-1` 或 `1/2-1/2`，原因为 `checkmate`、`stalemate`、`insufficient_material`、`dead_position`、`threefold` 或 `fifty_moves`，可走列表为空。
 - 403 表示来源或令牌错误。422 包括参数错误、起点错误 `INVALID_FEN`，以及 `NOT_YOUR_TURN`、`ILLEGAL_MOVE`、`GAME_ENDED`。后三者以 `details.ply` 标记第一步被拒的着法，从 1 起算。错误响应不回显整条主线。
 
 ## 第 5 周邀请房间
@@ -91,7 +91,7 @@ Cookie 名为 `vc_session`，设置 HttpOnly、SameSite=Lax、Path=/，HTTPS 下
 | GET `/games/{id}` | 本人 | 200，棋手、赛事、赛果、归属、`counts_for_record`、`initial_fen` 和 `positions`。有效报告入口目前为空 |
 | GET `/games/{id}/pgn` | 本人 | 200，UTF-8 的 `application/x-chess-pgn` 文件。详情、游标和导出对他人的棋局均返回 404 |
 
-第 5 周起，列表、详情和导出同时覆盖个人导入和本人参加的已完赛平台对局。平台记录 `source=platform`，`side` 按本人席位确定，`imported_at` 字段用于表示完赛保存时间，时限使用 10+5 等分钟加秒写法。PGN 的 TimeControl 按秒输出，如 600+5。进行中的对局不进此列表，详情和导出返回 404。
+第 5 周起，列表、详情和导出同时覆盖个人导入和本人参加的已完赛平台对局。平台记录 `source=platform`，`side` 按本人席位确定，`imported_at` 字段用于表示完赛保存时间，时限使用 10+5 等分钟加秒写法。PGN 的 TimeControl 按秒输出，如 600+5。第 6 周起列表和详情均含 `termination`，平台完赛原因取值见[实时协议](./websocket-protocol.md#终局)，导入记录为空。平台仅返回最终保留的主线。进行中及已中止的对局不进此列表，详情和导出返回 404。
 
 预览和确认都需要同源和 `X-CSRF-Token`。登录会切换会话，登录前的游客预览需要重新校验。自定义起点的预览请求如下。
 

@@ -19,15 +19,41 @@ export interface Room extends ActiveRoom {
 }
 interface Clocks {
   turn: Color
-  status: 'playing' | 'finished'
+  status: 'playing' | 'finished' | 'aborted'
   white_ms: number
   black_ms: number
+}
+interface Offer {
+  offer_id: string
+  offered_by: Color
+}
+interface Presence {
+  online: boolean
+  offline_since_ms: number | null
+  claim_at_ms: number | null
+  retry_at_ms: number | null
 }
 export interface LiveGame extends Position, Clocks {
   color: Color
   players: Record<Color, string>
   moves: { uci: string, san: string }[]
   time_control: string
+  takeback: (Offer & { target_ply: number, withdraw: { san: string }[] }) | null
+  draw: Offer | null
+  presence?: Record<Color, Presence>
+  takeback_allowed?: boolean
+}
+
+export function secondsLeft(deadline: number | null | undefined, now: number) {
+  return deadline == null ? 0 : Math.max(0, Math.ceil((deadline - now) / 1000))
+}
+
+export function withdrawnLine(offer: NonNullable<LiveGame['takeback']>) {
+  return offer.withdraw.map(({ san }, index) => {
+    const ply = offer.target_ply + index
+    const number = Math.floor(ply / 2) + 1
+    return (ply % 2 === 0 ? number + '. ' : index === 0 ? number + '… ' : '') + san
+  }).join(' ')
 }
 
 export interface Rematch {

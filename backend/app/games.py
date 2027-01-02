@@ -28,6 +28,7 @@ class Summary(BaseModel):
     black: str
     side: Side
     result: Result
+    termination: str | None
     counts_for_record: bool
     plies: int
     date: str | None
@@ -62,6 +63,7 @@ def summary(game: Game, record: Record, plies: int) -> Summary:
         white=h.get("White", "?"),
         black=h.get("Black", "?"),
         result=game.result,
+        termination=game.reason,
         side=record.side,
         counts_for_record=game.result != "*" and record.side != "study",
         plies=plies,

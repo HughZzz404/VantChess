@@ -1,5 +1,5 @@
 import asyncio
-from contextlib import asynccontextmanager, suppress
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 
 from alembic.config import Config
@@ -38,12 +38,15 @@ async def lifespan(app: FastAPI):
     app.state.cache = cache
     app.state.guest_preview_limit = config.guest_preview_limit
     app.state.listeners = {}
-    task = asyncio.create_task(timer(app.state))
+    stop = asyncio.Event()
+    task = asyncio.create_task(timer(app.state, stop))
     try:
         yield
     finally:
-        task.cancel()
-        with suppress(asyncio.CancelledError):
+        # Cancelling a threadpool await does not stop the SQL transaction.
+        stop.set()
+        try:
             await task
-        cache.close()
-        db.dispose()
+        finally:
+            cache.close()
+            db.dispose()

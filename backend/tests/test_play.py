@@ -5,43 +5,13 @@ from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
-from alembic import command
-from alembic.config import Config
-from fastapi.testclient import TestClient
+from play_support import connect, create, move, player, start
 from starlette.websockets import WebSocketDisconnect
-
-from app.config import BACKEND_ROOT
-from app.main import create_app
 
 pytestmark = [
     pytest.mark.integration,
     pytest.mark.skipif(os.getenv("VANTCHESS_INTEGRATION") != "1", reason="Needs isolated services"),
 ]
-ROOT = "http://testserver/api/v1/"
-
-
-def player(app, name):
-    client = TestClient(app, base_url=ROOT)
-    client.headers["Origin"] = "http://testserver"
-    client.headers["X-CSRF-Token"] = client.get("session").json()["csrf_token"]
-    data = {"username": name, "password": str(uuid4())}
-    assert client.post("users", json=data).status_code == 201
-    client.headers["X-CSRF-Token"] = client.post("session", json=data).json()["csrf_token"]
-    return client
-
-
-@pytest.fixture
-def match(empty_database):
-    command.upgrade(Config(BACKEND_ROOT / "alembic.ini"), "head")
-    app = create_app()
-    with TestClient(app, base_url=ROOT) as gateway:
-        yield gateway, player(app, "Alice"), player(app, "Bob")
-
-
-def create(host, **options):
-    response = host.post("rooms", json=options, headers={"Idempotency-Key": str(uuid4())})
-    assert response.status_code == 201, response.text
-    return response.json()
 
 
 def test_one_seat_and_one_game_even_when_requests_race(match):
@@ -99,25 +69,6 @@ def test_invitation_retry_leave_and_replacement(match):
     assert host.post("rooms/join", json=invite).status_code == 404
 
 
-def start(host, guest, control="10+5"):
-    room = create(host, time_control=control)
-    guest.post("rooms/join", json={"code": room["code"]})
-    path = "rooms/" + room["id"] + "/ready"
-    host.put(path, json={"ready": True})
-    return guest.put(path, json={"ready": True}).json()["game_id"]
-
-
-def connect(gateway, client, game_id, origin="http://testserver"):
-    return gateway.websocket_connect(
-        "ws://testserver/ws/v1/games/" + game_id,
-        headers={"origin": origin, "cookie": "vc_session=" + client.cookies.get("vc_session", "")},
-    )
-
-
-def move(uci, version):
-    return {"type": "move", "id": str(uuid4()), "expected_version": version, "data": {"uci": uci}}
-
-
 def test_ten_plus_five_lost_reply_and_reconnect(match):
     gateway, host, guest = match
     now = datetime(2027, 1, 1, tzinfo=UTC)
@@ -129,15 +80,18 @@ def test_ten_plus_five_lost_reply_and_reconnect(match):
         assert snap["type"] == "snapshot" and snap["data"]["white_ms"] == 600000
         with connect(gateway, host, game) as white:
             assert white.receive_json()["data"]["turn"] == "white"
+            assert black.receive_json()["data"]["presence"]["white"]["online"]
             now += timedelta(milliseconds=1800)
             white.send_json(first)
             ack = black.receive_json()
             assert ack["type"] == "move.accepted" and ack["version"] == 1
             assert ack["data"]["white_ms"] == 603200
             assert ack["data"]["black_ms"] == 600000
+        assert not black.receive_json()["data"]["presence"]["white"]["online"]
         now += timedelta(seconds=2)
         with connect(gateway, host, game) as again:
             recovered = again.receive_json()
+            assert black.receive_json()["data"]["presence"]["white"]["online"]
             again.send_json(first)
             repeated = again.receive_json()
             assert repeated["reply_to"] == first["id"]
@@ -256,6 +210,7 @@ def test_both_players_keep_the_same_line(match, line, last):
     with connect(gateway, host, game) as white, connect(gateway, guest, game) as black:
         white.receive_json()
         black.receive_json()
+        assert white.receive_json()["type"] == "presence.changed"
         for version, uci in enumerate(line.split()):
             sender, receiver = (white, black) if version % 2 == 0 else (black, white)
             sender.send_json(move(uci, version))

@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router'
 import { pgnUrl, players, results, sides as attribution, type Review } from './api/games'
 import ChessBoard from './ChessBoard.vue'
 import SoundControl from './SoundControl.vue'
-import { examples, gameResult, moveRows } from './replay'
+import { endings, examples, gameResult, moveRows } from './replay'
 import { useReplay } from './useReplay'
 import './board.css'
 
@@ -120,7 +120,7 @@ onMounted(showSelected)
       <div v-if="review" class="record-info">
         <strong :title="players(review)">{{ players(review) }}</strong>
         <p>{{ review.side ? attribution[review.side] : '临时预览' }} · {{ results[review.result] }} ({{ review.result }})</p>
-        <p v-if="review.id">{{ review.counts_for_record ? '计入本人战绩' : '不计入战绩' }}</p>
+        <p v-if="review.id">{{ review.counts_for_record ? '计入本人战绩' : '不计入战绩' }}<span v-if="review.termination"> · {{ endings[review.termination] }}</span></p>
       </div>
       <div v-else class="examples" role="group" aria-label="特殊着法示例">
         <button v-for="sample in examples" :key="sample.name" :aria-pressed="sample === example"

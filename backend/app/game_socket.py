@@ -3,8 +3,10 @@
 import asyncio
 import logging
 from contextlib import suppress
+from dataclasses import dataclass, field
 from uuid import UUID
 
+from anyio import CancelScope
 from fastapi import WebSocket, WebSocketDisconnect
 from sqlalchemy import case, func, select
 from sqlalchemy.exc import SQLAlchemyError
@@ -12,12 +14,25 @@ from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
 from app.accounts import COOKIE, same_origin
-from app.live import Denied, expire, process
+from app.adjudication import expire
+from app.live import Denied, process
 from app.models import Game
+from app.presence import Connection, disconnect
+
+HEARTBEAT_TIMEOUT = 12
+
+
+@dataclass
+class Channel:
+    listeners: set[asyncio.Event] = field(default_factory=set)
+    connected: set[Connection] = field(default_factory=set)
 
 
 def notify(state, game_id: UUID, sender: asyncio.Event | None = None):
-    for signal in state.listeners.get(game_id, ()):
+    channel = state.listeners.get(game_id)
+    if not channel:
+        return
+    for signal in channel.listeners:
         if signal is not sender:
             signal.set()
 
@@ -41,10 +56,14 @@ def settle_due(state):
         return [game.id for game in db.scalars(due) if expire(game, now)]
 
 
-async def timer(state):
+async def timer(state, stop: asyncio.Event):
     failing = False
-    while True:
-        await asyncio.sleep(1)
+    while not stop.is_set():
+        try:
+            await asyncio.wait_for(stop.wait(), timeout=1)
+            return
+        except TimeoutError:
+            pass
         try:
             for game_id in await run_in_threadpool(settle_due, state):
                 notify(state, game_id)
@@ -65,8 +84,11 @@ async def game_socket(socket: WebSocket, game_id: UUID):
     state = socket.app.state
     token = socket.cookies.get(COOKIE)
     signal = asyncio.Event()
-    listeners = state.listeners.setdefault(game_id, set())
-    listeners.add(signal)
+    channel = state.listeners.setdefault(game_id, Channel())
+    channel.listeners.add(signal)
+    connection = Connection(channel.connected)
+    loop = asyncio.get_running_loop()
+    last_received = loop.time()
     last = -1
     last_offer = 0
     reader = None
@@ -75,7 +97,7 @@ async def game_socket(socket: WebSocket, game_id: UUID):
         text = None
         while True:
             event, changed = await run_in_threadpool(
-                process, state, game_id, token, text, last, last_offer
+                process, state, game_id, token, text, last, last_offer, connection
             )
             if changed:
                 notify(state, game_id, sender=signal)
@@ -83,6 +105,9 @@ async def game_socket(socket: WebSocket, game_id: UUID):
                 await socket.accept()
             if event:
                 await socket.send_json(event)
+                if connection.leaving:
+                    await socket.close(1000)
+                    break
                 if "rematch" in event["data"]:
                     last_offer = event["data"]["rematch"]["revision"]
                 if event["type"] not in ("error", "pong", "rematch.changed"):
@@ -97,13 +122,19 @@ async def game_socket(socket: WebSocket, game_id: UUID):
             if not wake:
                 wake = asyncio.create_task(signal.wait())
             done, _ = await asyncio.wait(
-                [reader, wake], timeout=3, return_when=asyncio.FIRST_COMPLETED
+                [reader, wake],
+                timeout=min(3, max(0, last_received + HEARTBEAT_TIMEOUT - loop.time())),
+                return_when=asyncio.FIRST_COMPLETED,
             )
             text = None
-            if wake in done:
+            if reader not in done and loop.time() - last_received >= HEARTBEAT_TIMEOUT:
+                await socket.close(4000)
+                break
+            if wake in done and reader not in done:
                 signal.clear()
                 wake = None
             if reader in done:
+                last_received = loop.time()
                 message = reader.result()
                 reader = None
                 if message["type"] == "websocket.disconnect":
@@ -119,11 +150,15 @@ async def game_socket(socket: WebSocket, game_id: UUID):
     except WebSocketDisconnect:
         pass
     finally:
-        listeners.discard(signal)
-        if not listeners:
-            state.listeners.pop(game_id, None)
-        for task in [reader, wake]:
-            if task:
-                task.cancel()
-                with suppress(asyncio.CancelledError, WebSocketDisconnect):
-                    await task
+        with CancelScope(shield=True):
+            channel.listeners.discard(signal)
+            with suppress(SQLAlchemyError):
+                if await run_in_threadpool(disconnect, state, game_id, connection):
+                    notify(state, game_id)
+            if not channel.listeners:
+                state.listeners.pop(game_id, None)
+            for task in [reader, wake]:
+                if task:
+                    task.cancel()
+                    with suppress(asyncio.CancelledError, WebSocketDisconnect):
+                        await task

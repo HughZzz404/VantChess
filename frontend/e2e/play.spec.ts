@@ -1,3 +1,4 @@
+import { writeFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { expect, test, type Page } from '@playwright/test'
 import { lastSoundGap, observeAudio, sounds } from './moveAudio'
@@ -302,5 +303,212 @@ test('room code, replacement, checkmate and private replay for each color', asyn
     await expect(button(page, '创建房间')).toBeEnabled()
   } finally {
     await other.close()
+  }
+})
+
+async function invite(white: Page, black: Page) {
+  await signUp(white, 'White')
+  await button(white, '10+5').click()
+  await button(white, '创建房间').click()
+  await white.locator('summary').click()
+  await signUp(black, 'Black', await white.locator('code').innerText())
+  await button(black, '切换到浅色主题').tap()
+  await button(black, '加入房间').tap()
+  await prepare(white, black)
+}
+
+const touch = { hasTouch: true, isMobile: true, viewport: { width: 360, height: 800 }, reducedMotion: 'reduce' } as const
+
+function observeGame(page: Page) {
+  const events: { type: string, version: number, server_ms: number, data: {
+    fen: string, moves: { san: string }[], white_ms: number, black_ms: number, turn: string,
+  } }[] = []
+  page.on('websocket', ws => {
+    if (!ws.url().includes('/ws/v1/games/')) return
+    ws.on('framereceived', frame => {
+      const event = JSON.parse(frame.payload.toString())
+      if (event.data.fen) events.push(event)
+    })
+  })
+  return events
+}
+
+test('mobile offline, missed move, recovery, rollback, late move and agreement', async ({ page, browser }, info) => {
+  test.setTimeout(60000)
+  const mobile = await browser.newPage(touch)
+  const events = observeGame(mobile)
+  let sendStale = false
+  await page.routeWebSocket(/\/ws\/v1\/games\//, client => {
+    const server = client.connectToServer()
+    client.onMessage(raw => {
+      const command = JSON.parse(raw.toString())
+      if (sendStale && command.type === 'move') {
+        sendStale = false
+        server.send(JSON.stringify({ ...command, expected_version: 2 }))
+      } else server.send(raw)
+    })
+  })
+  try {
+    await invite(page, mobile)
+    await play(page, 'e2e4')
+    await play(mobile, 'e7e5')
+    await expect(last(page)).toHaveText('e5')
+    const interrupted = Date.now()
+    await mobile.context().setOffline(true)
+    await expect(mobile.getByText('网络已断开')).toBeVisible()
+    await expect(page.getByText('对手离线')).toBeVisible()
+    await play(page, 'g1f3')
+    await expect(last(page)).toHaveText('Nf3')
+    await expect(last(mobile)).toHaveText('e5')
+    await expect(page.getByText(/秒后可申请裁决/)).toBeVisible()
+    await expect(entry(mobile)).toBeDisabled()
+    const before = await clock(page, '黑方').innerText()
+    await expect(clock(page, '黑方')).not.toHaveText(before)
+    await expect(page.getByText(/11[0-7] 秒后可申请裁决/)).toBeVisible({ timeout: 6000 })
+    await page.screenshot({ path: info.outputPath('offline.png'), fullPage: true })
+    const reconnect = Date.now()
+    await mobile.context().setOffline(false)
+    await Promise.all([page, mobile].map(async target => {
+      await expect(target.locator('.peer-state')).toHaveText('在线')
+      await expect(target.locator('.live')).toHaveAttribute('data-version', '3')
+      await expect(last(target)).toHaveText('Nf3')
+      await expect(target.locator('.move-row')).toHaveText(['1. e4 e5', '2. Nf3 —'], { useInnerText: true })
+      await expect(clock(target, '黑方')).toHaveClass(/ticking/)
+      const squares = await target.locator('cg-board').evaluate((board, flipped) => {
+        const rect = board.getBoundingClientRect()
+        return Array.from(board.querySelectorAll('piece:not(.ghost)')).map(piece => {
+          const box = piece.getBoundingClientRect()
+          const x = Math.round(8 * (box.left - rect.left) / rect.width)
+          const y = Math.round(8 * (box.top - rect.top) / rect.height)
+          return Array.from(piece.classList).sort().join('.') + '@' + 'abcdefgh'[flipped ? 7 - x : x] + (flipped ? y + 1 : 8 - y)
+        })
+      }, target === mobile)
+      expect(squares).toHaveLength(32)
+      expect(squares).toEqual(expect.arrayContaining(['knight.white@f3', 'pawn.white@e4', 'black.pawn@e5']))
+    }))
+    const snap = events.filter(e => e.type === 'snapshot').at(-1)!
+    expect(snap.version).toBe(3)
+    expect(snap.data.turn).toBe('black')
+    expect(snap.data.black_ms).toBeLessThan(events.find(e => e.version === 2)!.data.black_ms - 2500)
+    expect(snap.data.moves.map(m => m.san)).toEqual(['e4', 'e5', 'Nf3'])
+    expect(snap.data.fen).toContain('5N2/PPPP1PPP/RNBQKB1R b')
+    const readClock = async (target: Page, side: string) => {
+      const [min, sec] = (await clock(target, side).innerText()).split(':').map(Number)
+      return min * 60 + sec
+    }
+    for (const target of [mobile, page]) {
+      expect(await readClock(target, '白方')).toBe(Math.ceil(snap.data.white_ms / 1000))
+      expect(Math.abs(await readClock(target, '黑方') - Math.ceil(snap.data.black_ms / 1000))).toBeLessThanOrEqual(1)
+    }
+    const elapsed = Date.now() - reconnect
+    const log = {
+      offlineMs: reconnect - interrupted, recoveryMs: elapsed, version: snap.version,
+      turn: snap.data.turn, whiteMs: snap.data.white_ms, blackMs: snap.data.black_ms,
+      moves: snap.data.moves.map(m => m.san),
+    }
+    await writeFile(info.outputPath('recovery.json'), JSON.stringify(log, null, 2) + '\n')
+    expect(elapsed).toBeLessThanOrEqual(3000)
+    await play(mobile, 'b8c6')
+    await expect(last(page)).toHaveText('Nc6')
+    await button(page, '悔棋').click()
+    await expect(mobile.getByText('2. Nf3 Nc6')).toBeVisible()
+    await matrix(page, true)
+    await mobile.reload()
+    await expect(button(mobile, '同意悔棋')).toBeEnabled()
+    await mobile.screenshot({ path: info.outputPath('takeback-light-360.png'), fullPage: true })
+    await page.screenshot({ path: info.outputPath('takeback-dark-1440.png'), fullPage: true })
+    await button(mobile, '同意悔棋').tap()
+    for (const target of [page, mobile]) {
+      await expect(target.locator('.live')).toHaveAttribute('data-version', '6')
+      await expect(last(target)).toHaveText('e5')
+      await expect(clock(target, '白方')).toHaveClass(/ticking/)
+    }
+    sendStale = true
+    await play(page, 'g1f3')
+    await expect(page.getByRole('alert')).toContainText('局面已有变化')
+    await expect(entry(page)).toBeEnabled()
+    await expect(last(page)).toHaveText('e5')
+    await play(page, 'd2d4')
+    await expect(last(mobile)).toHaveText('d4')
+    await button(mobile, '提和').tap()
+    await button(page, '拒绝和棋').click()
+    await button(mobile, '提和').tap()
+    await button(page, '同意和棋').click()
+    for (const target of [page, mobile]) {
+      await expect(target.getByRole('status')).toHaveText('对局结束，和棋')
+      await expect(target.getByText('协议和棋 · 1/2-1/2')).toBeVisible()
+      await target.getByRole('link', { name: '复盘', exact: true }).click()
+      await expect(button(target, 'd4')).toBeVisible()
+      await expect(button(target, 'Nf3')).toHaveCount(0)
+    }
+  } finally {
+    await mobile.close()
+  }
+})
+
+test('explicit leave waits ten real seconds, then the online player can claim', async ({ page, browser }, info) => {
+  test.setTimeout(45000)
+  const mobile = await browser.newPage(touch)
+  try {
+    await invite(page, mobile)
+    const url = page.url()
+    await play(page, 'e2e4')
+    await play(mobile, 'e7e5')
+    await expect(last(page)).toHaveText('e5')
+    await button(page, '离开').click()
+    await expect(page.getByRole('dialog')).toContainText('10 秒')
+    const start = Date.now()
+    await button(page, '确认离开对局').click()
+    await expect(page).toHaveURL(/\/play$/)
+    await expect(mobile.getByText(/秒后可申请裁决/)).toBeVisible()
+    await expect(button(mobile, '申请胜利')).toHaveCount(0)
+    await expect(button(mobile, '申请胜利')).toBeEnabled({ timeout: 13000 })
+    expect(Date.now() - start).toBeGreaterThanOrEqual(9950)
+    await mobile.screenshot({ path: info.outputPath('claim-light-360.png'), fullPage: true })
+    await button(mobile, '申请胜利').tap()
+    await expect(mobile.getByRole('status')).toHaveText('对局结束，黑方获胜')
+    await page.goto(url)
+    await expect(page.getByText('离线裁决 · 0-1')).toBeVisible()
+    await expect(page.locator('.live')).toHaveAttribute('data-version', '3')
+    await page.screenshot({ path: info.outputPath('verdict.png'), fullPage: true })
+  } finally {
+    await mobile.close()
+  }
+})
+
+test('opening abort and resignation require confirmation, only the finished game is saved', async ({ page, browser }) => {
+  const mobile = await browser.newPage(touch)
+  try {
+    await invite(page, mobile)
+    await button(mobile, '中止对局').tap()
+    await button(mobile, '取消').tap()
+    await play(page, 'e2e4')
+    await expect(last(mobile)).toHaveText('e4')
+    await button(mobile, '中止对局').tap()
+    await button(mobile, '确认中止对局').tap()
+    for (const target of [page, mobile]) {
+      await expect(target.getByRole('status')).toHaveText('对局已中止，不计入战绩')
+      await expect(target.getByRole('link', { name: '复盘', exact: true })).toHaveCount(0)
+      await target.getByRole('link', { name: '新对局' }).click()
+    }
+    await button(page, '创建房间').click()
+    await mobile.getByLabel('输入对方分享的房间号').fill(await page.locator('.share b').innerText())
+    await button(mobile, '加入房间').tap()
+    await prepare(page, mobile)
+    await play(page, 'd2d4')
+    await play(mobile, 'g8f6')
+    await button(page, '悔棋').click()
+    await button(mobile, '拒绝悔棋').tap()
+    await expect(page.getByRole('button', { name: /悔棋 \d+s/ })).toBeDisabled()
+    await button(page, '认输').click()
+    await button(page, '确认认输').click()
+    for (const target of [page, mobile]) {
+      await expect(target.getByRole('status')).toHaveText('对局结束，黑方获胜')
+      const games = await (await target.request.get('/api/v1/games?source=platform')).json()
+      expect(games.items).toHaveLength(1)
+      expect(games.items[0]).toMatchObject({ termination: 'resign', counts_for_record: true, result: '0-1' })
+    }
+  } finally {
+    await mobile.close()
   }
 })

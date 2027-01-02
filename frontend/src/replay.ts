@@ -9,7 +9,13 @@ export interface Position {
   san: string | null
   legal_moves: string[]
   result: '*' | '1-0' | '0-1' | '1/2-1/2'
-  termination: 'checkmate' | 'stalemate' | 'insufficient_material' | 'threefold' | 'fifty_moves' | 'timeout' | null
+  termination: keyof typeof endings | null
+}
+
+export const endings = {
+  checkmate: '将死', stalemate: '逼和', insufficient_material: '子力不足', dead_position: '死局',
+  threefold: '三次重复', fifty_moves: '五十回合', timeout: '超时',
+  abort: '开局中止', resign: '认输', agreement: '协议和棋', disconnect: '离线裁决',
 }
 
 export const examples = [

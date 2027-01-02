@@ -1,9 +1,14 @@
 from uuid import uuid4
 
 import pytest
+from alembic import command
+from alembic.config import Config
+from fastapi.testclient import TestClient
+from play_support import ROOT, player
 from sqlalchemy import create_engine
 
-from app.config import Settings
+from app.config import BACKEND_ROOT, Settings
+from app.main import create_app
 
 
 @pytest.fixture
@@ -34,3 +39,11 @@ def empty_database(monkeypatch):
         finally:
             conn.exec_driver_sql(f'DROP DATABASE "{name}"')
     admin.dispose()
+
+
+@pytest.fixture
+def match(empty_database):
+    command.upgrade(Config(BACKEND_ROOT / "alembic.ini"), "head")
+    app = create_app()
+    with TestClient(app, base_url=ROOT) as gateway:
+        yield gateway, player(app, "Alice"), player(app, "Bob")
