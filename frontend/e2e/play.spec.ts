@@ -197,12 +197,12 @@ test('lost move receipt reconnects without auto-playing and replaying its ID can
     expect(await sounds(page)).toEqual([])
     await play(other, 'e7e5')
     await expect(last(page)).toHaveText('e5')
-    expect(await sounds(page)).toEqual([90])
+    expect(await sounds(page)).toEqual([110])
     await expect(page.locator('.move-row')).toHaveCount(1)
     sendTimeout!()
     sendTimeout!()
     await expect(page.getByRole('status')).toHaveText('对局结束，黑方获胜')
-    expect(await sounds(page)).toEqual([90, 920])
+    expect(await sounds(page)).toEqual([110, 920])
   } finally {
     await other.close()
   }
@@ -238,7 +238,8 @@ test('room code, replacement, checkmate and private replay for each color', asyn
     for (const who of [page, other]) {
       await expect(last(who)).toHaveText('Qh4#')
       await expect(who.getByRole('status')).toHaveText('对局结束，黑方获胜')
-      expect(await sounds(who)).toEqual([90, 90, 90, 340, 920])
+      const opening = who === page ? [90, 110, 90] : [110, 90, 110]
+      expect(await sounds(who)).toEqual([...opening, 340, 920])
       expect(await lastSoundGap(who)).toBeGreaterThanOrEqual(59)
       await expect(entry(who)).toHaveCount(0)
       await expect(button(who, '重来一局')).toBeEnabled()
@@ -275,7 +276,7 @@ test('room code, replacement, checkmate and private replay for each color', asyn
     const nextGame = page.url()
     await play(other, 'e2e4')
     await expect(last(page)).toHaveText('e4')
-    expect(await sounds(page)).toEqual([90, 90, 90, 340, 920, 90])
+    expect(await sounds(page)).toEqual([90, 110, 90, 340, 920, 110])
     await button(other, '棋子音效').click()
     await other.getByRole('switch', { name: '启用音效' }).click()
     await button(other, '完成').click()
@@ -284,7 +285,7 @@ test('room code, replacement, checkmate and private replay for each color', asyn
     await play(page, 'd8d5')
     await play(other, 'f1b5')
     await expect(last(page)).toHaveText('Bb5+')
-    expect(await sounds(page)).toEqual([90, 90, 90, 340, 920, 90, 90, 130, 130, 160])
+    expect(await sounds(page)).toEqual([90, 110, 90, 340, 920, 110, 90, 130, 130, 160])
     expect(await sounds(other)).toEqual([90])
     for (const who of [page, other]) {
       await who.goto(oldGame)
@@ -292,6 +293,9 @@ test('room code, replacement, checkmate and private replay for each color', asyn
       await who.getByRole('link', { name: '复盘', exact: true }).click()
       await expect(button(who, 'Qh4#')).toBeVisible()
       await expect(who.getByText(who === page ? /本人执白/ : /本人执黑/)).toBeVisible()
+      await button(who, '翻转棋盘').click()
+      await button(who, 'e5').click()
+      expect(await sounds(who)).toEqual(who === page ? [110] : [])
     }
     await page.goto(oldGame)
     await page.getByRole('link', { name: '新对局' }).click()

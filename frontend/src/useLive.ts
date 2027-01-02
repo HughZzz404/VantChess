@@ -109,7 +109,10 @@ export function useLive(id: string) {
       // timeout) has no new move, even when the snapshot still has a last SAN.
       if (game.value?.status === 'playing' && event.version > version.value) {
         if (event.type === 'move.accepted' && event.data.ply === game.value.ply + 1) {
-          soundMove(event.data.san, event.data.status === 'finished')
+          soundMove(event.data.san, {
+            opponent: game.value.turn !== game.value.color,
+            finished: event.data.status === 'finished',
+          })
         } else if (event.type === 'game.ended') playCue('end')
       }
       if (event.version !== version.value) {

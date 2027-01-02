@@ -1,10 +1,11 @@
 import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue'
 import { api } from './api/client'
+import type { Side } from './api/games'
 import { soundMove, stopEndSound } from './moveSound'
 import { examples, startingPly, type Position } from './replay'
 import { errorText, useAccount } from './stores/account'
 
-export function useReplay(record?: Position[], start?: number) {
+export function useReplay(record?: Position[], start?: number, side?: Side) {
   const account = useAccount()
   const nodes = shallowRef<Position[]>(record ?? [])
   const ply = ref(startingPly(nodes.value.length, start))
@@ -31,7 +32,7 @@ export function useReplay(record?: Position[], start?: number) {
   function select(target: number) {
     if (target === ply.value) return
     ply.value = target
-    soundMove(current.value?.san)
+    soundMove(current.value?.san, { opponent: side === current.value.turn })
   }
 
   function jump(target: number) {
@@ -77,7 +78,7 @@ export function useReplay(record?: Position[], start?: number) {
       nodes.value = data
       example.value = sample
       ply.value = data.length - 1
-      if (!sample && moves.length) soundMove(current.value.san, !!current.value.termination)
+      if (!sample && moves.length) soundMove(current.value.san, { finished: !!current.value.termination })
       else stopEndSound()
       input.value = ''
     } catch (reason) {

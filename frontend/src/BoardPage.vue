@@ -14,7 +14,7 @@ defineEmits<{ back: [] }>()
 const {
   nodes, current, ply, last, atLimit, playing, flipped, input, example, locked, busy, error,
   promotion, confirmation, pause, jump, togglePlayback, load, move,
-} = useReplay(props.review?.positions, props.start)
+} = useReplay(props.review?.positions, props.start, props.review?.side)
 const sides = { white: '白方', black: '黑方' }
 const rows = computed(() => moveRows(nodes.value))
 const result = computed(() => props.review

@@ -1,10 +1,30 @@
 import { describe, expect, it } from 'vitest'
-import { cueFor, cues, samples } from './moveSound'
+import { cueFor, cues, samples } from './chessAudio'
 
 describe('move sounds', () => {
   it('chooses exactly one cue with mate and check taking priority', () => {
-    expect(['e4', 'exd6', 'O-O', 'O-O-O', 'O-O+', 'Qxf7+', 'Qxf7#', 'Qh4#', 'bxa8=Q#'].map(cueFor))
+    expect(['e4', 'exd6', 'O-O', 'O-O-O', 'O-O+', 'Qxf7+', 'Qxf7#', 'Qh4#', 'bxa8=Q#'].map(san => cueFor(san)))
       .toEqual(['move', 'capture', 'castle', 'castle', 'check', 'check', 'mate', 'mate', 'mate'])
+  })
+
+  it('distinguishes the opponent on quiet moves and keeps special moves recognizable', () => {
+    expect(['Nf6', 'bxa8=N', 'g1=Q+', 'Qxe4', 'O-O', 'Qxh2#'].map(san => cueFor(san, true)))
+      .toEqual(['opponent', 'promote', 'check', 'capture', 'castle', 'mate'])
+    expect(cueFor('e8=Q')).toBe('promote')
+  })
+
+  it('separates the king and rook impacts more than the two contacts of a capture', () => {
+    for (const tone of ['crisp', 'mellow'] as const) {
+      const castle = samples('castle', tone, 48000)
+      const capture = samples('capture', tone, 48000)
+      const peak = (data: Float32Array, start: number, end: number) =>
+        Math.max(...data.slice(48 * start, 48 * end).map(Math.abs))
+      expect(peak(castle, 0, 10)).toBeGreaterThan(.2)
+      expect(peak(castle, 55, 80)).toBeLessThan(.02)
+      expect(peak(castle, 83, 93)).toBeGreaterThan(.2)
+      expect(peak(capture, 0, 10)).toBeGreaterThan(.2)
+      expect(peak(capture, 22, 32)).toBeGreaterThan(.2)
+    }
   })
 
   it.each([32000, 44100, 48000, 96000])('renders distinct, audible, unclipped sounds at %i Hz', rate => {
@@ -26,6 +46,6 @@ describe('move sounds', () => {
         waveforms.add(wave.slice(0, 16).join())
       }
     }
-    expect(waveforms.size).toBe(12)
+    expect(waveforms.size).toBe(16)
   })
 })
